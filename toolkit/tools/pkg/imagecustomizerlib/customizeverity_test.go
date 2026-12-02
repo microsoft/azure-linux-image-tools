@@ -348,34 +348,50 @@ func testCustomizeImageVerityCosiExtractHelper(t *testing.T, baseImageInfo testB
 	}
 
 	// Attach partition files.
-	if _, ok := extractCosiAndVerifyMetadata(t, outImageFilePath, testTempDir, expectedCosiMetadata); !ok {
+	cosiExtractDir := filepath.Join(testTempDir, "cosiextract")
+	if _, ok := extractCosiAndVerifyMetadata(t, outImageFilePath, cosiExtractDir, expectedCosiMetadata); !ok {
 		return
 	}
 
-	gptPath := filepath.Join(testTempDir, "image_gpt.raw")
-	espPartitionPath := filepath.Join(testTempDir, fmt.Sprintf("image_%d.raw", espPartitionNum))
-	bootPartitionPath := filepath.Join(testTempDir, fmt.Sprintf("image_%d.raw", bootPartitionNum))
-	rootPartitionPath := filepath.Join(testTempDir, fmt.Sprintf("image_%d.raw", rootPartitionNum))
-	hashPartitionPath := filepath.Join(testTempDir, fmt.Sprintf("image_%d.raw", hashPartitionNum))
-	varPartitionPath := filepath.Join(testTempDir, fmt.Sprintf("image_%d.raw", varPartitionNum))
+	rootMountDir := filepath.Join(testTempDir, "testrootdir")
+	connection, err := testutils.ConnectToCosi(rootMountDir, cosiExtractDir, false, /*includeDefaultMounts*/
+		[]testutils.MountPoint{
+			{
+				PartitionNum:   rootPartitionNum,
+				Path:           "/",
+				FileSystemType: "ext4",
+				Verity: &testutils.VerityMount{
+					HashPartitionNum: hashPartitionNum,
+				},
+			},
+			{
+				PartitionNum:   bootPartitionNum,
+				Path:           "/boot",
+				FileSystemType: "ext4",
+			},
+			{
+				PartitionNum:   espPartitionNum,
+				Path:           "/boot/efi",
+				FileSystemType: "vfat",
+			},
+			{
+				PartitionNum:   varPartitionNum,
+				Path:           "/var",
+				FileSystemType: "ext4",
+			},
+		})
+	require.NoError(t, err)
+	defer connection.Close()
 
+	gptPath := filepath.Join(cosiExtractDir, "image_gpt.raw")
 	gptStat, err := os.Stat(gptPath)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
-	espStat, err := os.Stat(espPartitionPath)
-	assert.NoError(t, err)
-
-	bootStat, err := os.Stat(bootPartitionPath)
-	assert.NoError(t, err)
-
-	rootStat, err := os.Stat(rootPartitionPath)
-	assert.NoError(t, err)
-
-	hashStat, err := os.Stat(hashPartitionPath)
-	assert.NoError(t, err)
-
-	varStat, err := os.Stat(varPartitionPath)
-	assert.NoError(t, err)
+	espStat := connection.PartStat(espPartitionNum)
+	bootStat := connection.PartStat(bootPartitionNum)
+	rootStat := connection.PartStat(rootPartitionNum)
+	hashStat := connection.PartStat(hashPartitionNum)
+	varStat := connection.PartStat(varPartitionNum)
 
 	// Check partition sizes.
 	// Standard GPT size = MBR (512) + GPT Header (512) + Partition Entries (128 × 128 = 16384) = 17408 bytes
@@ -390,36 +406,15 @@ func testCustomizeImageVerityCosiExtractHelper(t *testing.T, baseImageInfo testB
 	assert.Greater(t, int64(16*diskutils.MiB), hashStat.Size())
 	assert.Greater(t, int64(150*diskutils.MiB), varStat.Size())
 
-	bootDevice, err := safeloopback.NewLoopback(bootPartitionPath)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer bootDevice.Close()
-
-	rootDevice, err := safeloopback.NewLoopback(rootPartitionPath)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer rootDevice.Close()
-
-	hashDevice, err := safeloopback.NewLoopback(hashPartitionPath)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer hashDevice.Close()
-
-	bootMountPath := filepath.Join(testTempDir, "bootpartition")
-	bootMount, err := safemount.NewMount(bootDevice.DevicePath(), bootMountPath, "ext4", 0, "", true)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer bootMount.Close()
-
 	// Verify that verity is configured correctly.
-	verifyVerityGrub(t, bootMountPath, rootDevice.DevicePath(), uint64(rootStat.Size()), hashDevice.DevicePath(),
+	bootMountPath := filepath.Join(rootMountDir, "boot")
+	verifyVerityGrub(t, bootMountPath, connection.PartitionDevPath(rootPartitionNum), uint64(rootStat.Size()),
+		connection.PartitionDevPath(hashPartitionNum),
 		"PARTLABEL=root", "PARTLABEL=roothash", "root", baseImageInfo, "panic-on-corruption", false /*inlineVerity*/)
 
 	verifyGrubCmdlineArgs(t, bootMountPath, baseImageInfo, []string{"rd.info"}, nil /*absentCommandLine*/)
+
+	require.NoError(t, connection.CleanClose())
 }
 
 func rootVerityPartLabelsConfigFile(t *testing.T, baseImageInfo testBaseImageInfo, useToolsDir bool) string {
@@ -1353,22 +1348,28 @@ func testCustomizeImageVerityRootInlineCosiHelper(t *testing.T, testName string,
 	// Customize image, shrink partitions, and split the partitions into individual files. Adds rd.info.
 	err := basicCustomizeImageWithConfigFile(t.Context(), buildDir, configFile, baseImage, outImageFilePath, "cosi",
 		baseImageInfo.PreviewFeatures)
-
 	if !assert.NoError(t, err) {
 		return
 	}
+
+	const (
+		espPartitionNum  = 1
+		bootPartitionNum = 2
+		rootPartitionNum = 3
+		varPartitionNum  = 4
+	)
 
 	expectedCosiMetadata := cosiapi.MetadataJson{
 		Disk: cosiapi.Disk{
 			// 4348 MiB = 1 (alignment) + 250 (esp) + 1024 (boot) + 2048 (root) + 1024 (var) + 1 (secondary GPT).
 			// Tracks the partition layout in verity-root-inline-uki-*.yaml.
 			Size:       4348 * diskutils.MiB,
-			GptRegions: newTestCosiGptSections([]int{1, 2, 3, 4}),
+			GptRegions: newTestCosiGptSections([]int{espPartitionNum, bootPartitionNum, rootPartitionNum, varPartitionNum}),
 		},
 		Images: []cosiapi.FileSystem{
 			{
 				Image: cosiapi.ImageFile{
-					Path: "images/image_1.raw.zst",
+					Path: fmt.Sprintf("images/image_%d.raw.zst", espPartitionNum),
 				},
 				MountPoint: "/boot/efi",
 				FsType:     "vfat",
@@ -1376,7 +1377,7 @@ func testCustomizeImageVerityRootInlineCosiHelper(t *testing.T, testName string,
 			},
 			{
 				Image: cosiapi.ImageFile{
-					Path: "images/image_2.raw.zst",
+					Path: fmt.Sprintf("images/image_%d.raw.zst", bootPartitionNum),
 				},
 				MountPoint: "/boot",
 				FsType:     "ext4",
@@ -1384,20 +1385,20 @@ func testCustomizeImageVerityRootInlineCosiHelper(t *testing.T, testName string,
 			},
 			{
 				Image: cosiapi.ImageFile{
-					Path: "images/image_3.raw.zst",
+					Path: fmt.Sprintf("images/image_%d.raw.zst", rootPartitionNum),
 				},
 				MountPoint: "/",
 				FsType:     "ext4",
 				PartType:   imagecustomizerapi.PartitionTypeToUuid[imagecustomizerapi.PartitionTypeLinuxGeneric],
 				Verity: &cosiapi.VerityConfig{
 					Image: cosiapi.ImageFile{
-						Path: "images/image_3.raw.zst",
+						Path: fmt.Sprintf("images/image_%d.raw.zst", rootPartitionNum),
 					},
 				},
 			},
 			{
 				Image: cosiapi.ImageFile{
-					Path: "images/image_4.raw.zst",
+					Path: fmt.Sprintf("images/image_%d.raw.zst", varPartitionNum),
 				},
 				MountPoint: "/var",
 				FsType:     "ext4",
@@ -1421,31 +1422,55 @@ func testCustomizeImageVerityRootInlineCosiHelper(t *testing.T, testName string,
 	}
 
 	// Attach partition files.
-	metadata, metadataOk := extractCosiAndVerifyMetadata(t, outImageFilePath, testTempDir, expectedCosiMetadata)
+	cosiExtractDir := filepath.Join(testTempDir, "cosiextract")
+	metadata, metadataOk := extractCosiAndVerifyMetadata(t, outImageFilePath, cosiExtractDir, expectedCosiMetadata)
 	if !metadataOk {
 		return
 	}
 
-	gptPath := filepath.Join(testTempDir, "image_gpt.raw")
-	espPartitionPath := filepath.Join(testTempDir, fmt.Sprintf("image_%d.raw", 1))
-	bootPartitionPath := filepath.Join(testTempDir, fmt.Sprintf("image_%d.raw", 2))
-	rootPartitionPath := filepath.Join(testTempDir, fmt.Sprintf("image_%d.raw", 3))
-	varPartitionPath := filepath.Join(testTempDir, fmt.Sprintf("image_%d.raw", 4))
+	rootImageMetadata := &metadata.Images[2]
 
+	require.NotNil(t, rootImageMetadata.Verity)
+	require.NotNil(t, rootImageMetadata.Verity.HashOffset)
+	rootMountDir := filepath.Join(testTempDir, "testrootdir")
+	connection, err := testutils.ConnectToCosi(rootMountDir, cosiExtractDir, false, /*includeDefaultMounts*/
+		[]testutils.MountPoint{
+			{
+				PartitionNum:   rootPartitionNum,
+				Path:           "/",
+				FileSystemType: "ext4",
+				Verity: &testutils.VerityMount{
+					HashPartitionNum: rootPartitionNum,
+					HashOffset:       *rootImageMetadata.Verity.HashOffset,
+				},
+			},
+			{
+				PartitionNum:   bootPartitionNum,
+				Path:           "/boot",
+				FileSystemType: "ext4",
+			},
+			{
+				PartitionNum:   espPartitionNum,
+				Path:           "/boot/efi",
+				FileSystemType: "vfat",
+			},
+			{
+				PartitionNum:   varPartitionNum,
+				Path:           "/var",
+				FileSystemType: "ext4",
+			},
+		})
+	require.NoError(t, err)
+	defer connection.Close()
+
+	gptPath := filepath.Join(cosiExtractDir, "image_gpt.raw")
 	gptStat, err := os.Stat(gptPath)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
-	espStat, err := os.Stat(espPartitionPath)
-	assert.NoError(t, err)
-
-	bootStat, err := os.Stat(bootPartitionPath)
-	assert.NoError(t, err)
-
-	rootStat, err := os.Stat(rootPartitionPath)
-	assert.NoError(t, err)
-
-	varStat, err := os.Stat(varPartitionPath)
-	assert.NoError(t, err)
+	espStat := connection.PartStat(espPartitionNum)
+	bootStat := connection.PartStat(bootPartitionNum)
+	rootStat := connection.PartStat(rootPartitionNum)
+	varStat := connection.PartStat(varPartitionNum)
 
 	// Check partition sizes.
 	// Standard GPT size = MBR (512) + GPT Header (512) + Partition Entries (128 × 128 = 16384) = 17408 bytes
@@ -1459,31 +1484,16 @@ func testCustomizeImageVerityRootInlineCosiHelper(t *testing.T, testName string,
 	assert.Greater(t, int64(1500*diskutils.MiB), rootStat.Size())
 	assert.Greater(t, int64(150*diskutils.MiB), varStat.Size())
 
-	espDevice, err := safeloopback.NewLoopback(espPartitionPath)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer espDevice.Close()
-
-	rootDevice, err := safeloopback.NewLoopback(rootPartitionPath)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer rootDevice.Close()
-
-	espMountPath := filepath.Join(testTempDir, "esppartition")
-	espMount, err := safemount.NewMount(espDevice.DevicePath(), espMountPath, "vfat", 0, "", true)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer espMount.Close()
-
 	// Verify that verity is configured correctly.
-	verifyVerityUki(t, espMountPath, rootDevice.DevicePath(), uint64(rootStat.Size()), rootDevice.DevicePath(),
-		"UUID="+metadata.Images[2].FsUuid, "UUID="+metadata.Images[2].FsUuid, "root", buildDir,
+	espMountPath := filepath.Join(rootMountDir, "boot/efi")
+	rootDevice := connection.PartitionDevPath(rootPartitionNum)
+	verifyVerityUki(t, espMountPath, rootDevice, uint64(rootStat.Size()), rootDevice,
+		"UUID="+rootImageMetadata.FsUuid, "UUID="+rootImageMetadata.FsUuid, "root", buildDir,
 		"panic-on-corruption", true /*inlineVerity*/)
 
 	verifyUkiCmdlineArgs(t, espMountPath, buildDir, []string{"rd.info"}, nil)
+
+	require.NoError(t, connection.CleanClose())
 }
 
 // verityRootInlineUkiConfigFile returns the verity-root-inline-uki test config file appropriate for
