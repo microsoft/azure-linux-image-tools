@@ -33,7 +33,11 @@ func CreateInitrdImageFromFolder(inputRootDir, outputInitrdImagePath string) (er
 		}
 	}()
 
-	gzipWriter := pgzip.NewWriter(outputFile)
+	gzipWriter, err := pgzip.NewWriterLevel(outputFile, pgzip.BestCompression)
+	if err != nil {
+		return err
+	}
+
 	defer func() {
 		closeErr := gzipWriter.Close()
 		if err != nil {
