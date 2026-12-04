@@ -1,0 +1,12 @@
+previewFeatures:
+- input-image-oci
+- preview-distro-version
+
+input:
+  image:
+    azureLinux:
+      variant: minimal-os
+      version: 4
+
+os:
+  hostname: echidna
