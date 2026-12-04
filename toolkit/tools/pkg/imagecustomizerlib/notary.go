@@ -31,10 +31,9 @@ const (
 )
 
 type ociSignatureCheckOptions struct {
-	TrustPolicyName   string
-	TrustStoreName    string
-	CertificateFs     fs.FS
-	CertificateFsPath string
+	CertificatesFs       fs.FS
+	CACertificateFsPath  string
+	TSACertificateFsPath string
 }
 
 // checkNotationSignature verifies the Notation signature of an OCI artifact.
@@ -52,15 +51,7 @@ func checkNotationSignature(ctx context.Context, buildDir string, remoteRepo *re
 	}
 	defer os.RemoveAll(trustStorePath)
 
-	trustStoreType := truststore.TypeCA
-	trustStore, err := createNotationX509TrustStore(trustStorePath, options.TrustStoreName, trustStoreType,
-		options.CertificateFs, options.CertificateFsPath)
-	if err != nil {
-		return err
-	}
-
-	verifier, err := createNotationX509Verifier(options.TrustPolicyName, options.TrustStoreName, trustStoreType,
-		trustStore)
+	verifier, err := createNotationX509Verifier(trustStorePath, options)
 	if err != nil {
 		return err
 	}
@@ -89,17 +80,15 @@ func createOciDigestUri(registry orasregistry.Reference, artifact ociv1.Descript
 	return digestUri
 }
 
-// Create a Notation trust store.
-// This is mostly just a directory that contains the CA's public certificate. Though Notation has a specific directory
+// Add a certificate to a notation trust store.
+// This is mostly just a directory that contains the public certificates. Though Notation has a specific directory
 // layout that you have to follow.
-func createNotationX509TrustStore(trustStorePath string, trustStoreName string, trustStoreType truststore.Type,
+func addNotationX509TrustStoreCert(trustStoreFs dir.SysFS, trustStoreName string, trustStoreType truststore.Type,
 	certificateFs fs.FS, certificateFsPath string,
-) (truststore.X509TrustStore, error) {
-	// Create a directory to use as a trust store.
-	trustStoreFs := dir.NewSysFS(trustStorePath)
+) error {
 	certDestinationDir, err := trustStoreFs.SysPath(dir.X509TrustStoreDir(string(trustStoreType), trustStoreName))
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	certDestinationPath := filepath.Join(certDestinationDir, filepath.Base(certificateFsPath))
@@ -107,19 +96,39 @@ func createNotationX509TrustStore(trustStorePath string, trustStoreName string, 
 	// Copy certificate into trust store.
 	err = file.CopyResourceFile(certificateFs, certificateFsPath, certDestinationPath, os.ModePerm, os.ModePerm)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create OCI signature check certificate file (%s):\n%w", certDestinationPath,
+		return fmt.Errorf("failed to create OCI signature check certificate file (%s):\n%w", certDestinationPath,
 			err)
+	}
+
+	return nil
+}
+
+// Create a Notation verifier from an x509 trust store.
+func createNotationX509Verifier(trustStorePath string, options ociSignatureCheckOptions,
+) (notation.Verifier, error) {
+	trustPolicyName := "trust-policy"
+	trustStoreName := "trust-store"
+
+	// Create a directory to use as a trust store.
+	trustStoreFs := dir.NewSysFS(trustStorePath)
+
+	// Add CA cert.
+	err := addNotationX509TrustStoreCert(trustStoreFs, trustStoreName, truststore.TypeCA, options.CertificatesFs,
+		options.CACertificateFsPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to add CA cert to trust store:\n%w", err)
+	}
+
+	// Add TSA (Timestamp authority) cert.
+	err = addNotationX509TrustStoreCert(trustStoreFs, trustStoreName, truststore.TypeTSA, options.CertificatesFs,
+		options.TSACertificateFsPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to add TSA cert to trust store:\n%w", err)
 	}
 
 	// Create Notation trust store.
 	trustStore := truststore.NewX509TrustStore(trustStoreFs)
-	return trustStore, nil
-}
 
-// Create a Notation verifier from an x509 trust store.
-func createNotationX509Verifier(trustPolicyName string, trustStoreName string, trustStoreType truststore.Type,
-	trustStore truststore.X509TrustStore,
-) (notation.Verifier, error) {
 	trustPolicy := &trustpolicy.Document{
 		Version: "1.0",
 		TrustPolicies: []trustpolicy.TrustPolicy{
@@ -134,7 +143,8 @@ func createNotationX509Verifier(trustPolicyName string, trustStoreName string, t
 				},
 				TrustStores: []string{
 					// The sub trust-stores to use in this policy.
-					string(trustStoreType) + ":" + trustStoreName,
+					string(truststore.TypeCA) + ":" + trustStoreName,
+					string(truststore.TypeTSA) + ":" + trustStoreName,
 				},
 				TrustedIdentities: []string{
 					// The identities that are permitted in the sub trust-stores.

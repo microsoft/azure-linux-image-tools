@@ -24,7 +24,8 @@ const (
 	VerityMountBootPartitionScriptFile    = "verity-signature/90mountbootpartition/mountbootpartition.sh"
 
 	// Certificates
-	MicrosoftSupplyChainRSARootCA2022File = "certificates/Microsoft Supply Chain RSA Root CA 2022.crt"
+	MicrosoftSupplyChainRSARootCA2022File     = "certificates/Microsoft Supply Chain RSA Root CA 2022.crt"
+	MicrosoftRootCertificateAuthority2010File = "certificates/Microsoft Root Certificate Authority 2010.crt"
 )
 
 //go:embed assets verity-signature certificates
