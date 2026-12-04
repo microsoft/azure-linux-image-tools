@@ -77,9 +77,8 @@ func parseInputImageAzureLinuxValue(value string) (imagecustomizerapi.InputImage
 
 func getAzureLinuxOciSignatureCheckOptions() *ociSignatureCheckOptions {
 	return &ociSignatureCheckOptions{
-		TrustPolicyName:   "mcr-azure-linux",
-		TrustStoreName:    "microsoft-supplychain",
-		CertificateFs:     resources.ResourcesFS,
-		CertificateFsPath: resources.MicrosoftSupplyChainRSARootCA2022File,
+		CertificatesFs:       resources.ResourcesFS,
+		CACertificateFsPath:  resources.MicrosoftSupplyChainRSARootCA2022File,
+		TSACertificateFsPath: resources.MicrosoftRootCertificateAuthority2010File,
 	}
 }
