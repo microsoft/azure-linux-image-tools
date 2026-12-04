@@ -32,6 +32,15 @@ func TestGenerateAzureLinuxOciUriAZL3Latest(t *testing.T) {
 	assert.Equal(t, "mcr.microsoft.com/azurelinux/3.0/image/minimal-os:latest", ociImage.Uri)
 }
 
+func TestGenerateAzureLinuxOciUriAZL4Latest(t *testing.T) {
+	ociImage, err := generateAzureLinuxOciUri(imagecustomizerapi.AzureLinuxImage{
+		Variant: "minimal-os",
+		Version: "4",
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, "mcr.microsoft.com/azurelinux/catalog/minimal-os:4", ociImage.Uri)
+}
+
 func TestGenerateAzureLinuxOciUriAZL2Date(t *testing.T) {
 	ociImage, err := generateAzureLinuxOciUri(imagecustomizerapi.AzureLinuxImage{
 		Variant: "minimal-os",
@@ -50,12 +59,30 @@ func TestGenerateAzureLinuxOciUriAZL3Date(t *testing.T) {
 	assert.Equal(t, "mcr.microsoft.com/azurelinux/3.0/image/minimal-os:3.0.20250910", ociImage.Uri)
 }
 
-func TestParseInputImageAZLValid(t *testing.T) {
+func TestGenerateAzureLinuxOciUriAZL4Date(t *testing.T) {
+	ociImage, err := generateAzureLinuxOciUri(imagecustomizerapi.AzureLinuxImage{
+		Variant: "minimal-os",
+		Version: "4-2026102701",
+	})
+	assert.NoError(t, err)
+	assert.Equal(t, "mcr.microsoft.com/azurelinux/catalog/minimal-os:4-2026102701", ociImage.Uri)
+}
+
+func TestParseInputImageAZL3Valid(t *testing.T) {
 	inputImage, err := parseInputImage("azurelinux:minimal-os:3.0")
 	assert.NoError(t, err)
 	if assert.NotNil(t, inputImage.AzureLinux) {
 		assert.Equal(t, "minimal-os", inputImage.AzureLinux.Variant)
 		assert.Equal(t, "3.0", inputImage.AzureLinux.Version)
+	}
+}
+
+func TestParseInputImageAZL4Valid(t *testing.T) {
+	inputImage, err := parseInputImage("azurelinux:minimal-os:4-2026102701")
+	assert.NoError(t, err)
+	if assert.NotNil(t, inputImage.AzureLinux) {
+		assert.Equal(t, "minimal-os", inputImage.AzureLinux.Variant)
+		assert.Equal(t, "4-2026102701", inputImage.AzureLinux.Version)
 	}
 }
 
@@ -78,7 +105,7 @@ func TestParseInputImageAZLEmptyVariant(t *testing.T) {
 }
 
 func TestCustomizeImageAZLBaseImageConfigValid(t *testing.T) {
-	for _, baseImageInfo := range []testBaseImageInfo{testBaseImageAzl2CoreEfi, testBaseImageAzl3CoreEfi} {
+	for _, baseImageInfo := range baseImageAzureLinuxAll {
 		t.Run(baseImageInfo.Name, func(t *testing.T) {
 			testCustomizeImageAZLBaseImageConfigValid(t, baseImageInfo)
 		})
@@ -100,6 +127,9 @@ func testCustomizeImageAZLBaseImageConfigValid(t *testing.T, baseImageInfo testB
 
 	case baseImageVersionAzl3:
 		configFile = filepath.Join(testDir, "base-image-azl3.yaml")
+
+	case baseImageVersionAzl4:
+		configFile = filepath.Join(testDir, "base-image-azl4.yaml")
 	}
 
 	outImageFilePath := filepath.Join(testTmpDir, "image.raw")
