@@ -1,3 +1,6 @@
+// Copyright (c) Microsoft Corporation.
+// Licensed under the MIT License.
+
 package imagecustomizerlib
 
 import (
@@ -21,10 +24,10 @@ import (
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/logger"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/ptrutils"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/randomization"
-	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/safeloopback"
-	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/safemount"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/shell"
+	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/testutils"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
 )
 
@@ -574,68 +577,30 @@ func TestCustomizeImageNopShrink(t *testing.T) {
 	// Attach partition files.
 	expectedCosiMetadata, err := expectedCosiMetadataForAzureLinux(baseImageInfo)
 	assert.NoError(t, err)
-	if _, ok := extractCosiAndVerifyMetadata(t, outImageFilePath, testTempDir, expectedCosiMetadata); !ok {
+
+	cosiExtractDir := filepath.Join(testTempDir, "cosiextract")
+	if _, ok := extractCosiAndVerifyMetadata(t, outImageFilePath, cosiExtractDir, expectedCosiMetadata); !ok {
 		return
 	}
 
-	espPartitionNumber := 1
 	rootfsPartitionNumber := 2
 
-	espPartitionZstFilePath := filepath.Join(testTempDir, fmt.Sprintf("image_%d.raw.zst", espPartitionNumber))
-	rootfsPartitionZstFilePath := filepath.Join(testTempDir, fmt.Sprintf("image_%d.raw.zst", rootfsPartitionNumber))
-
-	espPartitionFilePath := filepath.Join(testTempDir, fmt.Sprintf("image_%d.raw", espPartitionNumber))
-	rootfsPartitionFilePath := filepath.Join(testTempDir, fmt.Sprintf("image_%d.raw", rootfsPartitionNumber))
-
-	// Check the file type of the output files.
-	checkFileType(t, espPartitionZstFilePath, "zst")
-	checkFileType(t, rootfsPartitionZstFilePath, "zst")
-
 	// Mount the partitions.
-	mountsDir := filepath.Join(testTempDir, "testmounts")
-	espMountDir := filepath.Join(mountsDir, "esp")
-	rootfsMountDir := filepath.Join(mountsDir, "rootfs")
-
-	espLoopback, err := safeloopback.NewLoopback(espPartitionFilePath)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer espLoopback.Close()
-
-	rootfsLoopback, err := safeloopback.NewLoopback(rootfsPartitionFilePath)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer rootfsLoopback.Close()
-
-	espMount, err := safemount.NewMount(espLoopback.DevicePath(), espMountDir, "vfat", 0, "", true)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer espMount.Close()
-
-	rootfsMount, err := safemount.NewMount(rootfsLoopback.DevicePath(), rootfsMountDir, "ext4", 0, "", true)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer rootfsMount.Close()
+	rootMountDir := filepath.Join(testTempDir, "testrootdir")
+	connection, err := testutils.ConnectToCosi(rootMountDir, cosiExtractDir, false, /*includeDefaultMounts*/
+		baseImageInfo.MountPoints)
+	require.NoError(t, err)
+	defer connection.Close()
 
 	// Get the file sizes.
 	var rootfsStat unix.Statfs_t
-	err = unix.Statfs(rootfsMountDir, &rootfsStat)
-	if !assert.NoError(t, err) {
-		return
-	}
+	err = unix.Statfs(rootMountDir, &rootfsStat)
+	require.NoError(t, err)
 
-	bigFileStat, err := os.Stat(filepath.Join(rootfsMountDir, "bigfile"))
-	if !assert.NoError(t, err) {
-		return
-	}
+	bigFileStat, err := os.Stat(filepath.Join(rootMountDir, "bigfile"))
+	require.NoError(t, err)
 
-	rootfsZstFileStat, err := os.Stat(rootfsPartitionZstFilePath)
-	if !assert.NoError(t, err) {
-		return
-	}
+	rootfsZstFileStat := connection.ZstStat(rootfsPartitionNumber)
 
 	// Confirm that there is almost 0 free space left, thus preventing the shrink partition operation from doing
 	// anything.
@@ -667,15 +632,21 @@ func TestCustomizeImageExtractEmptyPartition(t *testing.T) {
 		return
 	}
 
+	const (
+		espPartitionNum   = 1
+		rootPartitionNum  = 2
+		emptyPartitionNum = 3
+	)
+
 	expectedCosiMetadata := cosiapi.MetadataJson{
 		Disk: cosiapi.Disk{
 			Size:       4130 * diskutils.MiB,
-			GptRegions: newTestCosiGptSections([]int{1, 2, 3}),
+			GptRegions: newTestCosiGptSections([]int{espPartitionNum, rootPartitionNum, emptyPartitionNum}),
 		},
 		Images: []cosiapi.FileSystem{
 			{
 				Image: cosiapi.ImageFile{
-					Path: "images/image_1.raw.zst",
+					Path: fmt.Sprintf("images/image_%d.raw.zst", espPartitionNum),
 				},
 				MountPoint: "/boot/efi",
 				FsType:     "vfat",
@@ -683,7 +654,7 @@ func TestCustomizeImageExtractEmptyPartition(t *testing.T) {
 			},
 			{
 				Image: cosiapi.ImageFile{
-					Path: "images/image_2.raw.zst",
+					Path: fmt.Sprintf("images/image_%d.raw.zst", rootPartitionNum),
 				},
 				MountPoint: "/",
 				FsType:     "ext4",
@@ -699,44 +670,26 @@ func TestCustomizeImageExtractEmptyPartition(t *testing.T) {
 	}
 
 	// Attach partition files.
-	if _, ok := extractCosiAndVerifyMetadata(t, outImageFilePath, buildDir, expectedCosiMetadata); !ok {
+	cosiExtractDir := filepath.Join(buildDir, "build")
+	if _, ok := extractCosiAndVerifyMetadata(t, outImageFilePath, cosiExtractDir, expectedCosiMetadata); !ok {
 		return
 	}
 
-	espPartitionNumber := 1
-	rootfsPartitionNumber := 2
-
-	espPartitionFilePath := filepath.Join(buildDir, fmt.Sprintf("image_%d.raw", espPartitionNumber))
-	rootfsPartitionFilePath := filepath.Join(buildDir, fmt.Sprintf("image_%d.raw", rootfsPartitionNumber))
-
-	// Mount the partitions.
-	mountsDir := filepath.Join(buildDir, "testmounts")
-	espMountDir := filepath.Join(mountsDir, "esp")
-	rootfsMountDir := filepath.Join(mountsDir, "rootfs")
-
-	espLoopback, err := safeloopback.NewLoopback(espPartitionFilePath)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer espLoopback.Close()
-
-	rootfsLoopback, err := safeloopback.NewLoopback(rootfsPartitionFilePath)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer rootfsLoopback.Close()
-
-	espMount, err := safemount.NewMount(espLoopback.DevicePath(), espMountDir, "vfat", 0, "", true)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer espMount.Close()
-
-	rootfsMount, err := safemount.NewMount(rootfsLoopback.DevicePath(), rootfsMountDir, "ext4", 0, "", true)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer rootfsMount.Close()
+	connection, err := testutils.ConnectToCosi(filepath.Join(buildDir, "testimageroot"), cosiExtractDir,
+		false /*includeDefaultMounts*/, []testutils.MountPoint{
+			{
+				PartitionNum:   rootPartitionNum,
+				Path:           "/",
+				FileSystemType: "ext4",
+			},
+			{
+				PartitionNum:   espPartitionNum,
+				Path:           "/boot/efi",
+				FileSystemType: "vfat",
+			},
+		})
+	require.NoError(t, err)
+	defer connection.Close()
 }
 
 // Ensure that Image Customizer doesn't fail if the user modifies the /etc/fstab in a postCustomization script.

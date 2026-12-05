@@ -11,11 +11,10 @@ import (
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/imagecustomizerapi"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/imagegen/diskutils"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/file"
-	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/safeloopback"
-	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/safemount"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/shell"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/testutils"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 const (
@@ -239,15 +238,23 @@ func testOutputAndInjectArtifactsCosiHelper(t *testing.T, baseImageInfo testBase
 		return
 	}
 
+	const (
+		espPartitionNum      = 1
+		bootPartitionNum     = 2
+		rootPartitionNum     = 3
+		rootHashPartitionNum = 4
+		varPartitionNum      = 5
+	)
+
 	expectedCosiMetadata := cosiapi.MetadataJson{
 		Disk: cosiapi.Disk{
 			Size:       5639 * diskutils.MiB,
-			GptRegions: newTestCosiGptSections([]int{1, 2, 3, 4, 5}),
+			GptRegions: newTestCosiGptSections([]int{espPartitionNum, bootPartitionNum, rootPartitionNum, rootHashPartitionNum, varPartitionNum}),
 		},
 		Images: []cosiapi.FileSystem{
 			{
 				Image: cosiapi.ImageFile{
-					Path: "images/image_1.raw.zst",
+					Path: fmt.Sprintf("images/image_%d.raw.zst", espPartitionNum),
 				},
 				MountPoint: "/boot/efi",
 				FsType:     "vfat",
@@ -255,7 +262,7 @@ func testOutputAndInjectArtifactsCosiHelper(t *testing.T, baseImageInfo testBase
 			},
 			{
 				Image: cosiapi.ImageFile{
-					Path: "images/image_2.raw.zst",
+					Path: fmt.Sprintf("images/image_%d.raw.zst", bootPartitionNum),
 				},
 				MountPoint: "/boot",
 				FsType:     "ext4",
@@ -263,20 +270,20 @@ func testOutputAndInjectArtifactsCosiHelper(t *testing.T, baseImageInfo testBase
 			},
 			{
 				Image: cosiapi.ImageFile{
-					Path: "images/image_3.raw.zst",
+					Path: fmt.Sprintf("images/image_%d.raw.zst", rootPartitionNum),
 				},
 				MountPoint: "/",
 				FsType:     "ext4",
 				PartType:   imagecustomizerapi.PartitionTypeToUuid[imagecustomizerapi.PartitionTypeLinuxGeneric],
 				Verity: &cosiapi.VerityConfig{
 					Image: cosiapi.ImageFile{
-						Path: "images/image_4.raw.zst",
+						Path: fmt.Sprintf("images/image_%d.raw.zst", rootHashPartitionNum),
 					},
 				},
 			},
 			{
 				Image: cosiapi.ImageFile{
-					Path: "images/image_5.raw.zst",
+					Path: fmt.Sprintf("images/image_%d.raw.zst", varPartitionNum),
 				},
 				MountPoint: "/var",
 				FsType:     "ext4",
@@ -300,34 +307,50 @@ func testOutputAndInjectArtifactsCosiHelper(t *testing.T, baseImageInfo testBase
 	}
 
 	// Connect to image.
-	if _, ok := extractCosiAndVerifyMetadata(t, cosiFilePath, testTempDir, expectedCosiMetadata); !ok {
+	cosiExtractDir := filepath.Join(testTempDir, "cosiextract")
+	if _, ok := extractCosiAndVerifyMetadata(t, cosiFilePath, cosiExtractDir, expectedCosiMetadata); !ok {
 		return
 	}
 
-	gptPath := filepath.Join(testTempDir, "image_gpt.raw")
-	espPartitionPath := filepath.Join(testTempDir, "image_1.raw")
-	bootPartitionPath := filepath.Join(testTempDir, "image_2.raw")
-	rootPartitionPath := filepath.Join(testTempDir, "image_3.raw")
-	rootHashPartitionPath := filepath.Join(testTempDir, "image_4.raw")
-	varPartitionPath := filepath.Join(testTempDir, "image_5.raw")
+	rootMountDir := filepath.Join(testTempDir, "testrootdir")
+	connection, err := testutils.ConnectToCosi(rootMountDir, cosiExtractDir, false, /*includeDefaultMounts*/
+		[]testutils.MountPoint{
+			{
+				PartitionNum:   rootPartitionNum,
+				Path:           "/",
+				FileSystemType: "ext4",
+				Verity: &testutils.VerityMount{
+					HashPartitionNum: rootHashPartitionNum,
+				},
+			},
+			{
+				PartitionNum:   bootPartitionNum,
+				Path:           "/boot",
+				FileSystemType: "ext4",
+			},
+			{
+				PartitionNum:   espPartitionNum,
+				Path:           "/boot/efi",
+				FileSystemType: "vfat",
+			},
+			{
+				PartitionNum:   varPartitionNum,
+				Path:           "/var",
+				FileSystemType: "ext4",
+			},
+		})
+	require.NoError(t, err)
+	defer connection.Close()
 
+	gptPath := filepath.Join(cosiExtractDir, "image_gpt.raw")
 	gptStat, err := os.Stat(gptPath)
-	assert.NoError(t, err)
+	require.NoError(t, err)
 
-	espStat, err := os.Stat(espPartitionPath)
-	assert.NoError(t, err)
-
-	bootStat, err := os.Stat(bootPartitionPath)
-	assert.NoError(t, err)
-
-	rootStat, err := os.Stat(rootPartitionPath)
-	assert.NoError(t, err)
-
-	rootHashStat, err := os.Stat(rootHashPartitionPath)
-	assert.NoError(t, err)
-
-	varStat, err := os.Stat(varPartitionPath)
-	assert.NoError(t, err)
+	espStat := connection.PartStat(espPartitionNum)
+	bootStat := connection.PartStat(bootPartitionNum)
+	rootStat := connection.PartStat(rootPartitionNum)
+	rootHashStat := connection.PartStat(rootHashPartitionNum)
+	varStat := connection.PartStat(varPartitionNum)
 
 	// Check partition sizes.
 	// Standard GPT size = MBR (512) + GPT Header (512) + Partition Entries (128 × 128 = 16384) = 17408 bytes
@@ -342,30 +365,23 @@ func testOutputAndInjectArtifactsCosiHelper(t *testing.T, baseImageInfo testBase
 	assert.Greater(t, int64(150*diskutils.MiB), bootStat.Size())
 	assert.Greater(t, int64(150*diskutils.MiB), varStat.Size())
 
-	espDevice, err := safeloopback.NewLoopback(espPartitionPath)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer espDevice.Close()
+	espMountPath := filepath.Join(rootMountDir, "boot/efi")
+	rootDevice := connection.PartitionDevPath(rootPartitionNum)
+	rootHashDevice := connection.PartitionDevPath(rootHashPartitionNum)
 
-	espMountPath := filepath.Join(testTempDir, "esppartition")
-	espMount, err := safemount.NewMount(espDevice.DevicePath(), espMountPath, "vfat", 0, "", true)
-	if !assert.NoError(t, err) {
-		return
-	}
-	defer espMount.Close()
-
-	rootUuid, _, err := shell.Execute("blkid", "--probe", "-s", "UUID", "-o", "value", rootPartitionPath)
-	assert.NoError(t, err)
+	rootUuid, _, err := shell.Execute("blkid", "--probe", "-s", "UUID", "-o", "value", rootDevice)
+	require.NoError(t, err)
 	rootUuid = strings.TrimSpace(rootUuid)
 
-	rootHashUuid, _, err := shell.Execute("blkid", "--probe", "-s", "UUID", "-o", "value", rootHashPartitionPath)
-	assert.NoError(t, err)
+	rootHashUuid, _, err := shell.Execute("blkid", "--probe", "-s", "UUID", "-o", "value", rootHashDevice)
+	require.NoError(t, err)
 	rootHashUuid = strings.TrimSpace(rootHashUuid)
 
 	verifyInjectedFiles(t, espMountPath, espFiles)
-	verifyVerityUki(t, espMountPath, rootPartitionPath, uint64(rootStat.Size()), rootHashPartitionPath,
+	verifyVerityUki(t, espMountPath, rootDevice, uint64(rootStat.Size()), rootHashDevice,
 		"UUID="+rootUuid, "UUID="+rootHashUuid, "root", buildDir, "restart-on-corruption", false /*inlineVerity*/)
+
+	require.NoError(t, connection.CleanClose())
 }
 
 func verifyAndSignOutputtedArtifacts(t *testing.T, baseImageInfo testBaseImageInfo, outputArtifactsDir string, expectVerityHash bool) []string {

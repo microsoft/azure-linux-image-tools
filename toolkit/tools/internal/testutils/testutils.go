@@ -1,3 +1,6 @@
+// Copyright (c) Microsoft Corporation.
+// Licensed under the MIT License.
+
 package testutils
 
 import (
@@ -28,8 +31,7 @@ type MountPoint struct {
 	FileSystemType string
 	Flags          uintptr
 	Data           string
-	// When set, use a read-only mapping owned by the image connection.
-	Verity *VerityMount
+	Verity         *VerityMount
 }
 
 type VerityMount struct {
@@ -185,43 +187,19 @@ func ConnectToImage(buildDir string, imageFilePath string, includeDefaultMounts 
 	for _, mount := range mounts {
 		devPath := PartitionDevPath(imageConnection, mount.PartitionNum)
 
-		flags := mount.Flags
+		hashDevPath := ""
 		if mount.Verity != nil {
-			hashDevPath := PartitionDevPath(imageConnection, mount.Verity.HashPartitionNum)
+			hashDevPath = PartitionDevPath(imageConnection, mount.Verity.HashPartitionNum)
+		}
 
-			// In a production environment, the root hash should come from an external source (e.g. the kernel cmdline).
-			// But for tests, reading the root hash from the hash tree allows all the partitions to be mounted up front
-			// in a single go.
-			_, hash, err := verityutils.ReadVeritySuperblock(hashDevPath, mount.Verity.HashOffset)
-			if err != nil {
-				return nil, err
-			}
+		mountPoint, verityDevice, err := createChrootMountPoint(mount, devPath, hashDevPath)
+		if err != nil {
+			return nil, err
+		}
 
-			devName, err := genDevMapperName("ic-test-")
-			if err != nil {
-				return nil, err
-			}
-
-			verityDevice, err := veritydevice.OpenVerityDevice(devName, devPath, hashDevPath, mount.Verity.HashOffset,
-				hash)
-			if err != nil {
-				return nil, err
-			}
-
+		if verityDevice != nil {
 			imageConnection.AddOwnedResource(verityDevice)
-			devPath = verityDevice.Path()
-
-			flags |= unix.MS_RDONLY
 		}
-
-		var mountPoint *safechroot.MountPoint
-		if mount.Path == "/" {
-			mountPoint = safechroot.NewPreDefaultsMountPoint(devPath, mount.Path, mount.FileSystemType, flags,
-				mount.Data)
-		} else {
-			mountPoint = safechroot.NewMountPoint(devPath, mount.Path, mount.FileSystemType, flags, mount.Data)
-		}
-
 		mountPoints = append(mountPoints, mountPoint)
 	}
 
@@ -232,6 +210,55 @@ func ConnectToImage(buildDir string, imageFilePath string, includeDefaultMounts 
 
 	ok = true
 	return imageConnection, nil
+}
+
+func createChrootMountPoint(mount MountPoint, devPath string, hashDevPath string,
+) (*safechroot.MountPoint, *veritydevice.VerityDevice, error) {
+	ok := false
+
+	flags := mount.Flags
+
+	verityDevice := (*veritydevice.VerityDevice)(nil)
+	if mount.Verity != nil {
+		// In a production environment, the root hash should come from an external source (e.g. the kernel cmdline).
+		// But for tests, reading the root hash from the hash tree allows all the partitions to be mounted up front
+		// in a single go.
+		_, hash, err := verityutils.ReadVeritySuperblock(hashDevPath, mount.Verity.HashOffset)
+		if err != nil {
+			return nil, nil, err
+		}
+
+		devName, err := genDevMapperName("ic-test-")
+		if err != nil {
+			return nil, nil, err
+		}
+
+		verityDevice, err = veritydevice.OpenVerityDevice(devName, devPath, hashDevPath, mount.Verity.HashOffset,
+			hash)
+		if err != nil {
+			return nil, nil, err
+		}
+		defer func() {
+			if !ok {
+				verityDevice.Close()
+			}
+		}()
+
+		devPath = verityDevice.Path()
+
+		flags |= unix.MS_RDONLY
+	}
+
+	var mountPoint *safechroot.MountPoint
+	if mount.Path == "/" {
+		mountPoint = safechroot.NewPreDefaultsMountPoint(devPath, mount.Path, mount.FileSystemType, flags,
+			mount.Data)
+	} else {
+		mountPoint = safechroot.NewMountPoint(devPath, mount.Path, mount.FileSystemType, flags, mount.Data)
+	}
+
+	ok = true
+	return mountPoint, verityDevice, nil
 }
 
 func PartitionDevPath(imageConnection *imageconnection.ImageConnection, partitionNum int) string {
