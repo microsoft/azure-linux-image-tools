@@ -177,15 +177,13 @@ func (d *ubuntuDistroHandler) DetectBootloaderType(imageChroot safechroot.Chroot
 	default:
 		grubEfiPackages = append(grubEfiPackages, grubEfiPackageDebianArm64)
 	}
-	bootloaderType, _, err := detectBootloaderType(d, imageChroot, toolsChroot, grubEfiPackages, []string{systemdBootPackage})
-	return bootloaderType, err
+	return detectBootloaderType(d, imageChroot, toolsChroot, grubEfiPackages, []string{systemdBootPackage})
 }
 
 func (d *ubuntuDistroHandler) ValidateUkiDependencies(imageChroot safechroot.ChrootInterface,
 	toolsChroot *safechroot.Chroot,
 ) error {
-	_, err := validateUkiDependencies(d, imageChroot, toolsChroot, []string{systemdBootPackage})
-	return err
+	return validateUkiDependencies(d, imageChroot, toolsChroot, []string{systemdBootPackage})
 }
 
 func (d *ubuntuDistroHandler) GetEspDir() string {
@@ -336,4 +334,8 @@ func (d *ubuntuDistroHandler) RootMissingMountDirectories() bool {
 
 func (d *ubuntuDistroHandler) GetBootArchConfig() (BootFilesArchConfig, error) {
 	return bootArchConfigFromMap(bootloaderFilesConfigAzureLinux)
+}
+
+func (d *ubuntuDistroHandler) ValidateOs(imageChroot safechroot.ChrootInterface, toolsChroot *safechroot.Chroot) error {
+	return nil
 }

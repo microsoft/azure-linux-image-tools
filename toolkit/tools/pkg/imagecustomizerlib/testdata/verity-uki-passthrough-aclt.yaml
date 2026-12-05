@@ -1,0 +1,11 @@
+previewFeatures:
+- base-configs
+- package-manifest
+
+baseConfigs:
+- path: verity-uki-passthrough.yaml
+
+os:
+  packages:
+    manifest:
+      mode: passthrough

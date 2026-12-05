@@ -188,10 +188,9 @@ func (d *aclDistroHandler) GetAllPackagesFromChroot(imageChroot safechroot.Chroo
 	// So, it doesn't matter too much if the package list can't be provided.
 
 	// Check if the rpm database is available.
-	exists, err := file.PathExists(filepath.Join(imageChroot.RootDir(), rpmDatabasePathAzl3))
+	exists, err := d.isPackageDatabaseAvailable(imageChroot)
 	if err != nil {
-		// RPM database is not found.
-		return nil, fmt.Errorf("failed to check if rpm db exists:\n%w", err)
+		return nil, err
 	}
 
 	if !exists {
@@ -203,18 +202,36 @@ func (d *aclDistroHandler) GetAllPackagesFromChroot(imageChroot safechroot.Chroo
 	return getAllPackagesFromChrootRpm(imageChroot, rpmDatabasePathAzl3)
 }
 
+func (d *aclDistroHandler) isPackageDatabaseAvailable(imageChroot safechroot.ChrootInterface) (bool, error) {
+	exists, err := file.PathExists(filepath.Join(imageChroot.RootDir(), rpmDatabasePathAzl3))
+	if err != nil {
+		// RPM database is not found.
+		return false, fmt.Errorf("failed to check if rpm db exists:\n%w", err)
+	}
+
+	return exists, nil
+}
+
 func (d *aclDistroHandler) DetectBootloaderType(imageChroot safechroot.ChrootInterface,
 	toolsChroot *safechroot.Chroot,
 ) (cosiapi.BootloaderType, error) {
-	// ACL always uses systemd-boot.
-	return cosiapi.BootloaderTypeSystemdBoot, nil
+	dbExists, err := d.isPackageDatabaseAvailable(imageChroot)
+	if err != nil {
+		return "", err
+	}
+
+	if !dbExists {
+		// Stock ACL can omit package metadata; preserve its existing systemd-boot classification.
+		return cosiapi.BootloaderTypeSystemdBoot, nil
+	}
+
+	return aclDetectBootloaderType(d, imageChroot, toolsChroot)
 }
 
 func (d *aclDistroHandler) ValidateUkiDependencies(imageChroot safechroot.ChrootInterface,
 	toolsChroot *safechroot.Chroot,
 ) error {
-	_, err := validateUkiDependencies(d, imageChroot, toolsChroot, []string{systemdBootPackage})
-	return err
+	return validateUkiDependencies(d, imageChroot, toolsChroot, []string{systemdBootPackage})
 }
 
 func (d *aclDistroHandler) GetEspDir() string {
@@ -380,4 +397,8 @@ func (d *aclDistroHandler) RootMissingMountDirectories() bool {
 
 func (d *aclDistroHandler) GetBootArchConfig() (BootFilesArchConfig, error) {
 	return bootArchConfigFromMap(bootloaderFilesConfigAzureLinux)
+}
+
+func (d *aclDistroHandler) ValidateOs(imageChroot safechroot.ChrootInterface, toolsChroot *safechroot.Chroot) error {
+	return nil
 }

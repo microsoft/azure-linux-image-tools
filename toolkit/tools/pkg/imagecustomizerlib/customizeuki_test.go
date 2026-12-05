@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/cosiapi"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/imagecustomizerapi"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/imagegen/diskutils"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/file"
@@ -401,7 +402,7 @@ func testCustomizeImageVerityUsrUkiPassthroughHelper(t *testing.T, baseImageInfo
 	}
 
 	outImageFilePath2 := filepath.Join(testTempDir, "image-passthrough.raw")
-	configFile2 := filepath.Join(testDir, "verity-usr-uki-passthrough.yaml")
+	configFile2 := filepath.Join(testDir, "verity-uki-passthrough.yaml")
 
 	// Does not reset the bootloader, preserving rd.info.
 	err = basicCustomizeImageWithConfigFile(t.Context(), buildDir, configFile2, outImageFilePath, outImageFilePath2,
@@ -1390,6 +1391,125 @@ func checkSkipForUkiStubs(t *testing.T) (string, string) {
 	}
 
 	return stubPath, addonStubPath
+}
+
+func TestCustomizeImageAcltUkiVerityPassthroughCosi(t *testing.T) {
+	baseImageInfo := testBaseImageAclt3
+	baseImage := checkSkipForCustomizeImage(t, baseImageInfo)
+
+	for _, command := range []string{"ukify", "objcopy"} {
+		exists, err := file.CommandExists(command)
+		require.NoError(t, err)
+		if !exists {
+			t.Skipf("The '%s' command is not available", command)
+		}
+	}
+
+	toolsDir := testutils.GetDownloadedToolsDir(t, testutilsDir, baseImageDistroAzureLinux, baseImageVersionAzl3)
+
+	testTempDir := filepath.Join(tmpDir, "TestCustomizeImageAcltUkiVerityPassthrough")
+	defer os.RemoveAll(testTempDir)
+
+	buildDir := filepath.Join(testTempDir, "build")
+	outImageFilePath := filepath.Join(testTempDir, "image.cosi")
+	configFile := filepath.Join(testDir, "verity-uki-passthrough-aclt.yaml")
+	previewFeatures := append([]imagecustomizerapi.PreviewFeature{imagecustomizerapi.PreviewFeatureToolsDir},
+		baseImageInfo.PreviewFeatures...)
+
+	err := CustomizeImageWithConfigFile(t.Context(), configFile, ImageCustomizerOptions{
+		BuildDir:             buildDir,
+		InputImageFile:       baseImage,
+		OutputImageFile:      outImageFilePath,
+		OutputImageFormat:    "cosi",
+		UseBaseImageRpmRepos: true,
+		PreviewFeatures:      previewFeatures,
+		SetFilesContext:      *setfilesContext,
+		ToolsDir:             toolsDir,
+	})
+	require.NoError(t, err)
+
+	const (
+		espPartitionNum   = 1
+		usrAPartitionNum  = 2
+		hashAPartitionNum = 3
+		usrBPartitionNum  = 4
+		hashBPartitionNum = 5
+		oemPartitionNum   = 6
+		rootPartitionNum  = 7
+	)
+
+	expectedCosiMetadata := cosiapi.MetadataJson{
+		Disk: cosiapi.Disk{
+			Size: 31248 * diskutils.MiB,
+			GptRegions: newTestCosiGptSections([]int{espPartitionNum, usrAPartitionNum, hashAPartitionNum,
+				usrBPartitionNum, hashBPartitionNum, oemPartitionNum, rootPartitionNum}),
+		},
+		Images: []cosiapi.FileSystem{
+			{
+				Image: cosiapi.ImageFile{
+					Path: fmt.Sprintf("images/image_%d.raw.zst", espPartitionNum),
+				},
+				MountPoint: "/boot",
+				FsType:     "vfat",
+				PartType:   imagecustomizerapi.PartitionTypeToUuid[imagecustomizerapi.PartitionTypeESP],
+			},
+			{
+				Image: cosiapi.ImageFile{
+					Path: fmt.Sprintf("images/image_%d.raw.zst", usrAPartitionNum),
+				},
+				MountPoint: "/usr",
+				FsType:     "btrfs",
+				PartType:   "5dfbf5f4-2848-4bac-aa5e-0d9a20b745a6",
+				Verity: &cosiapi.VerityConfig{
+					Image: cosiapi.ImageFile{
+						Path: fmt.Sprintf("images/image_%d.raw.zst", hashAPartitionNum),
+					},
+				},
+			},
+			{
+				Image: cosiapi.ImageFile{
+					Path: fmt.Sprintf("images/image_%d.raw.zst", oemPartitionNum),
+				},
+				MountPoint: "/oem",
+				FsType:     "btrfs",
+				PartType:   imagecustomizerapi.PartitionTypeToUuid[imagecustomizerapi.PartitionTypeLinuxGeneric],
+			},
+			{
+				Image: cosiapi.ImageFile{
+					Path: fmt.Sprintf("images/image_%d.raw.zst", rootPartitionNum),
+				},
+				MountPoint: "/",
+				FsType:     "ext4",
+				PartType:   imagecustomizerapi.PartitionTypeToUuid[imagecustomizerapi.PartitionTypeRoot],
+			},
+		},
+		Bootloader: cosiapi.Bootloader{
+			Type: cosiapi.BootloaderTypeSystemdBoot,
+			SystemdBoot: &cosiapi.SystemDBoot{
+				Entries: []cosiapi.SystemDBootEntry{
+					{
+						Type: "uki-standalone",
+						Path: "/boot/EFI/Linux/vmlinuz-",
+					},
+				},
+			},
+		},
+		Compression: cosiapi.Compression{
+			MaxWindowLog: imagecustomizerapi.DefaultCosiCompressionLong,
+		},
+	}
+
+	// Attach partition files.
+	cosiExtractDir := filepath.Join(testTempDir, "cosiextract")
+	if _, ok := extractCosiAndVerifyMetadata(t, outImageFilePath, cosiExtractDir, expectedCosiMetadata); !ok {
+		return
+	}
+
+	rootMountDir := filepath.Join(testTempDir, "testrootdir")
+	connection, err := testutils.ConnectToCosi(rootMountDir, cosiExtractDir, false, /*includeDefaultMounts*/
+		baseImageInfo.MountPoints)
+	require.NoError(t, err)
+	defer connection.Close()
 }
 
 func TestCustomizeImageAcltKernelSwapInitramfs(t *testing.T) {
