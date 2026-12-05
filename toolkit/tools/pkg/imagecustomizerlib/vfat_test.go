@@ -26,27 +26,27 @@ func TestResizeVfat(t *testing.T) {
 		t.Skip("Test must be run as root")
 	}
 
-	const diskSize = uint64(128 * diskutils.MiB)
 	const mkfsUuid = "1234ABCD"
 	const blkidUuid = "1234-ABCD"
 
 	tests := []struct {
-		name    string
-		oldSize uint64
-		newSize uint64
-		label   string
+		name        string
+		oldSize     uint64
+		newPartSize uint64
+		newFsSize   uint64
+		label       string
 	}{
-		{"grow", 32 * diskutils.MiB, 64 * diskutils.MiB, "ESP"},
-		{"shrink", 64 * diskutils.MiB, 32 * diskutils.MiB, "ESP"},
-		{"fill", 32 * diskutils.MiB, 0, "ESP"},
-		{"no-label", 32 * diskutils.MiB, 64 * diskutils.MiB, ""},
+		{"grow", 128 * diskutils.MiB, 512 * diskutils.MiB, 0, "ESP"},
+		{"shrink", 512 * diskutils.MiB, 384 * diskutils.MiB, 384 * diskutils.MiB, "ESP"},
+		{"specific-size", 32 * diskutils.MiB, 128 * diskutils.MiB, 64 * diskutils.MiB, "ESP"},
+		{"no-label", 32 * diskutils.MiB, 64 * diskutils.MiB, 0, ""},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			buildDir := t.TempDir()
 			diskPath := filepath.Join(buildDir, "disk.raw")
-			require.NoError(t, diskutils.CreateSparseDisk(diskPath, diskSize/diskutils.MiB, 0o600))
+			require.NoError(t, diskutils.CreateSparseDisk(diskPath, tt.oldSize/diskutils.MiB, 0o600))
 
 			loopback, err := safeloopback.NewLoopback(diskPath)
 			require.NoError(t, err)
@@ -78,7 +78,17 @@ func TestResizeVfat(t *testing.T) {
 			require.NoError(t, os.MkdirAll(filepath.Join(mountDir, "empty-dir"), 0o755))
 			require.NoError(t, mount.CleanClose())
 
-			require.NoError(t, resizeVfat(devicePath, devicePath, tt.newSize, buildDir))
+			if tt.newPartSize > tt.oldSize {
+				require.NoError(t, os.Truncate(diskPath, int64(tt.newPartSize)))
+				require.NoError(t, loopback.RefreshDiskSize())
+			}
+
+			require.NoError(t, resizeVfat(devicePath, devicePath, tt.newFsSize, buildDir))
+
+			if tt.newPartSize < tt.oldSize {
+				require.NoError(t, os.Truncate(diskPath, int64(tt.newPartSize)))
+				require.NoError(t, loopback.RefreshDiskSize())
+			}
 
 			newUuid, err := diskutils.ReadFileSystemUuid(devicePath, devicePath)
 			require.NoError(t, err)
@@ -87,9 +97,9 @@ func TestResizeVfat(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.label, label)
 
-			expectedSize := tt.newSize
+			expectedSize := tt.newFsSize
 			if expectedSize == 0 {
-				expectedSize = diskSize
+				expectedSize = tt.newPartSize
 			}
 			size, _, err := getPartitionsFilesystemSize(buildDir, devicePath, "vfat")
 			require.NoError(t, err)

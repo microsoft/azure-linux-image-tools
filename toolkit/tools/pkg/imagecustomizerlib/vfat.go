@@ -21,6 +21,9 @@ import (
 // between FAT12, FAT16, and FAT32. So, this function saves off a copy of the partition, creates a new filesystem in its
 // place, and then copies the files from the old one to the new one.
 func resizeVfat(diskDevicePath string, partitionDevPath string, newFilesystemSize uint64, buildDir string) error {
+	// TODO: This doesn't handle the shrink case correctly because mkfs.vfat uses the partition size to pick the FAT format.
+	// :-(
+
 	newFilesystemSizeKiB := newFilesystemSize / diskutils.KiB
 	if newFilesystemSize%diskutils.KiB != 0 {
 		return fmt.Errorf("vfat filesystem size is not aligned to 1 KiB (path='%s', size='%d')",
