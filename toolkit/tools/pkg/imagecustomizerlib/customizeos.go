@@ -220,6 +220,11 @@ func doOsCustomizations(ctx context.Context, rc *ResolvedConfig, osImageConnecti
 		return err
 	}
 
+	err = distroHandler.ValidateOs(imageChroot, toolsChroot)
+	if err != nil {
+		return err
+	}
+
 	err = finalizePackageManagement(ctx, distroHandler, imageChroot, toolsChroot, buildTime,
 		rc.PackageManifestMode, rc.RemovePackageManager)
 	if err != nil {

@@ -177,26 +177,14 @@ func (d *azureLinux4DistroHandler) DetectBootloaderType(imageChroot safechroot.C
 	default:
 		grubEfiPackages = []string{grubEfiPackageFedoraArm64}
 	}
-	bootloaderType, detectedPackage, err := detectBootloaderType(d, imageChroot, toolsChroot, grubEfiPackages,
+	return detectBootloaderType(d, imageChroot, toolsChroot, grubEfiPackages,
 		systemdBootPackagesAzl4)
-	if err != nil {
-		return bootloaderType, err
-	}
-	if bootloaderType == cosiapi.BootloaderTypeSystemdBoot {
-		d.warnIfUnsignedSystemdBootPackage(detectedPackage)
-	}
-	return bootloaderType, nil
 }
 
 func (d *azureLinux4DistroHandler) ValidateUkiDependencies(imageChroot safechroot.ChrootInterface,
 	toolsChroot *safechroot.Chroot,
 ) error {
-	detectedSystemdBootPackage, err := validateUkiDependencies(d, imageChroot, toolsChroot, systemdBootPackagesAzl4)
-	if err != nil {
-		return err
-	}
-	d.warnIfUnsignedSystemdBootPackage(detectedSystemdBootPackage)
-	return nil
+	return validateUkiDependencies(d, imageChroot, toolsChroot, systemdBootPackagesAzl4)
 }
 
 func (d *azureLinux4DistroHandler) GetEspDir() string {
@@ -339,12 +327,6 @@ func (d *azureLinux4DistroHandler) FinalizeLiveOSPxeBootConfig(pxeBootDir string
 	return finalizeLiveOSPxeBLSEntries(pxeBootDir, initramfsType, bootstrapBaseUrl, bootstrapFileUrl)
 }
 
-func (d *azureLinux4DistroHandler) warnIfUnsignedSystemdBootPackage(detectedPackage string) {
-	if detectedPackage == systemdBootUnsignedPackageAzl4 {
-		logger.Log.Warnf("Detected package (%s): Customized image will fail Secure Boot verification", detectedPackage)
-	}
-}
-
 func (d *azureLinux4DistroHandler) ShimPackage() string {
 	switch runtime.GOARCH {
 	case "amd64":
@@ -381,4 +363,19 @@ func (d *azureLinux4DistroHandler) RootMissingMountDirectories() bool {
 
 func (d *azureLinux4DistroHandler) GetBootArchConfig() (BootFilesArchConfig, error) {
 	return bootArchConfigFromMap(bootloaderFilesConfigAzl4)
+}
+
+func (d *azureLinux4DistroHandler) ValidateOs(imageChroot safechroot.ChrootInterface, toolsChroot *safechroot.Chroot,
+) error {
+	unsignedSystemsBootInstalled, err := d.IsPackageInstalled(imageChroot, toolsChroot, systemdBootUnsignedPackageAzl4)
+	if err != nil {
+		return err
+	}
+
+	if unsignedSystemsBootInstalled {
+		logger.Log.Warnf("Detected package (%s): Customized image will fail Secure Boot verification",
+			systemdBootUnsignedPackageAzl4)
+	}
+
+	return nil
 }

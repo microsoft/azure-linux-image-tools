@@ -42,8 +42,8 @@ var (
 	ErrUKIExtractComponents           = NewImageCustomizerError("UKI:ExtractComponents", "failed to extract kernel/initramfs from UKI")
 	ErrUKICleanOldFiles               = NewImageCustomizerError("UKI:CleanOldFiles", "failed to clean old UKI files")
 	ErrUKICleanBootDir                = NewImageCustomizerError("UKI:CleanBootDir", "failed to clean /boot directory")
-	ErrUKIAddonDirChanged             = NewImageCustomizerError("UKI:AddonDirChanged",
-		"UKI or its addon directory changed during customization, but create mode rebuilds them from the base image")
+	ErrUKIAddonDirChanged             = NewImageCustomizerError("UKI:AddonDirChanged", "UKI or its addon directory changed during customization, but create mode rebuilds them from the base image")
+	ErrUKISystemdBootNotInstalled     = NewImageCustomizerError("UKI:SystemdBootNotInstalled", "systemd-boot is not installed")
 )
 
 const (
@@ -375,31 +375,18 @@ func getFallbackKernelArgs(existingUkiCmdlines map[string]string, grubKernelToAr
 
 func validateUkiDependencies(distroHandler DistroHandler, imageChroot safechroot.ChrootInterface,
 	toolsChroot *safechroot.Chroot, systemdBootPackages []string,
-) (string, error) {
-	detectedPackage, err := isSystemdBootPackageInstalled(distroHandler, imageChroot, toolsChroot, systemdBootPackages)
+) error {
+	systemdBootInstalled, err := areAnyOfThesePackagesInstalled(distroHandler, imageChroot, toolsChroot, systemdBootPackages)
 	if err != nil {
-		return "", fmt.Errorf("%w:\n%w", ErrUKIPackageDependencyValidation, err)
+		return fmt.Errorf("%w:\n%w", ErrUKIPackageDependencyValidation, err)
 	}
-	return detectedPackage, nil
-}
 
-func isSystemdBootPackageInstalled(distroHandler DistroHandler, imageChroot safechroot.ChrootInterface,
-	toolsChroot *safechroot.Chroot, systemdBootPackages []string,
-) (string, error) {
-	for _, pkg := range systemdBootPackages {
-		logger.Log.Debugf("Checking if package (%s) is installed", pkg)
-		installed, err := distroHandler.IsPackageInstalled(imageChroot, toolsChroot, pkg)
-		if err != nil {
-			return "", err
-		}
-		if installed {
-			return pkg, nil
-		}
+	if !systemdBootInstalled {
+		return fmt.Errorf("%w:\n%w (packages=%s)", ErrUKIPackageDependencyValidation, ErrUKISystemdBootNotInstalled,
+			systemdBootPackages)
 	}
-	if len(systemdBootPackages) == 1 {
-		return "", fmt.Errorf("package (%s) is not installed", systemdBootPackages[0])
-	}
-	return "", fmt.Errorf("none of the packages (%v) are installed", systemdBootPackages)
+
+	return nil
 }
 
 func createUkiDirectories(buildDir string, imageChroot *safechroot.Chroot) error {
