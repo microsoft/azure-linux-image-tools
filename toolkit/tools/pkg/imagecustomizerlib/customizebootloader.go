@@ -109,7 +109,7 @@ func hardResetBootLoader(ctx context.Context, rc *ResolvedConfig, imageConnectio
 	return nil
 }
 
-// AddKernelCommandLine inserts new kernel command-line args into the grub config file.
+// handleKernelCommandLine handles the kernel command-line updates requested by the user.
 func handleKernelCommandLine(ctx context.Context, rc *ResolvedConfig,
 	imageChroot safechroot.ChrootInterface, distroHandler DistroHandler,
 ) error {
