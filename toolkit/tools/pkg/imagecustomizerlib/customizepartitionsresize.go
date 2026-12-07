@@ -616,6 +616,9 @@ func growFileSystem(diskDevicePath string, partitionPath string, fileSystemType 
 	case "btrfs":
 		return growBtrfs(diskDevicePath, partitionPath, newFilesystemSize, buildDir)
 
+	case "vfat":
+		return growVfat(diskDevicePath, partitionPath, newFilesystemSize, buildDir)
+
 	case "DM_verity_hash":
 		// Nothing to do.
 		// If the verity data partition is not being resized, then expanding the partition will not invalidate the tree.

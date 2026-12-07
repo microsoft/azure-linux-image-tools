@@ -842,25 +842,45 @@ func ReadDiskPartitionTable(diskDevPath string) (*PartitionTable, error) {
 		partition.FileSystemType = strings.TrimSpace(stdout)
 
 		// Read the filesystem UUID directly from disk.
-		stdout, _, err = shell.Execute("flock", "--timeout", "5", "--shared", diskDevPath,
-			"blkid", "--probe", "-s", "UUID", "-o", "value", partition.Path)
+		fileSystemUuid, err := ReadFileSystemUuid(diskDevPath, partition.Path)
 		if err != nil {
-			return nil, fmt.Errorf("failed to get filesystem UUID of partition (%s)\n%w", partition.Path, err)
+			return nil, err
 		}
 
-		partition.FileSystemUuid = strings.TrimSpace(stdout)
+		partition.FileSystemUuid = fileSystemUuid
 
 		// Read the filesystem label directly from disk.
-		stdout, _, err = shell.Execute("flock", "--timeout", "5", "--shared", diskDevPath,
-			"blkid", "--probe", "-s", "LABEL", "-o", "value", partition.Path)
+		fileSystemLabel, err := ReadFileSystemLabel(diskDevPath, partition.Path)
 		if err != nil {
-			return nil, fmt.Errorf("failed to get filesystem LABEL of partition (%s)\n%w", partition.Path, err)
+			return nil, err
 		}
 
-		partition.FileSystemLabel = strings.Trim(stdout, "\n")
+		partition.FileSystemLabel = fileSystemLabel
 	}
 
 	return output.PartitionTable, nil
+}
+
+func ReadFileSystemUuid(diskDevPath string, partDevPath string) (string, error) {
+	stdout, _, err := shell.Execute("flock", "--timeout", "5", "--shared", diskDevPath,
+		"blkid", "--probe", "-s", "UUID", "-o", "value", partDevPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to get filesystem UUID of partition (%s)\n%w", partDevPath, err)
+	}
+
+	uuid := strings.TrimSpace(stdout)
+	return uuid, nil
+}
+
+func ReadFileSystemLabel(diskDevPath string, partDevPath string) (string, error) {
+	stdout, _, err := shell.Execute("flock", "--timeout", "5", "--shared", diskDevPath,
+		"blkid", "--probe", "-s", "LABEL", "-o", "value", partDevPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to get filesystem LABEL of partition (%s)\n%w", partDevPath, err)
+	}
+
+	label := strings.Trim(stdout, "\n")
+	return label, nil
 }
 
 // ReadFileSystemType reads the filesystem type of a block device directly from disk. Returns an

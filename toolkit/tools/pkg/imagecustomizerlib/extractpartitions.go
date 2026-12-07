@@ -80,7 +80,8 @@ func extractPartitions(imageLoopDevice string, outDir string, basename string, p
 		partitionFilename := basename + "_" + strconv.Itoa(partitionNum)
 		rawFilename := partitionFilename + ".raw"
 
-		partitionFilepath, err := copyBlockDeviceToFile(outDir, partition.Path, rawFilename)
+		partitionFilepath := filepath.Join(outDir, rawFilename)
+		err = copyBlockDeviceToFile(partition.Path, partitionFilepath)
 		if err != nil {
 			return nil, err
 		}
@@ -160,26 +161,26 @@ func extractRawZstPartition(partitionRawFilepath string, skippableFrameMetadata 
 }
 
 // Creates .raw file for the mentioned partition path.
-func copyBlockDeviceToFile(outDir, devicePath, name string) (filename string, err error) {
+func copyBlockDeviceToFile(devicePath, outPath string) error {
 	const (
 		defaultBlockSize = 1024 * 1024 // 1MB
 		squashErrors     = true
 	)
 
-	fullPath := filepath.Join(outDir, name)
 	ddArgs := []string{
 		fmt.Sprintf("if=%s", devicePath),       // Input file.
-		fmt.Sprintf("of=%s", fullPath),         // Output file.
+		fmt.Sprintf("of=%s", outPath),          // Output file.
 		fmt.Sprintf("bs=%d", defaultBlockSize), // Size of one copied block.
 		"conv=sparse",
 	}
 
-	err = shell.ExecuteLive(squashErrors, "dd", ddArgs...)
+	err := shell.ExecuteLive(squashErrors, "dd", ddArgs...)
 	if err != nil {
-		return "", fmt.Errorf("%w (source='%s', destination='%s'):\n%w", ErrPartitionExtractCopyBlockDevice, devicePath, fullPath, err)
+		return fmt.Errorf("%w (source='%s', destination='%s'):\n%w", ErrPartitionExtractCopyBlockDevice, devicePath,
+			outPath, err)
 	}
 
-	return fullPath, nil
+	return nil
 }
 
 // Compress file from .raw to .raw.zst format using zstd.
