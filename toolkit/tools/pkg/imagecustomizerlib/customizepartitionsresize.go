@@ -341,6 +341,7 @@ func resizeDiskLastPartition(loopback *safeloopback.Loopback, imageFile *os.File
 			newLastPartSize, partitionTable.SectorSize)
 	}
 
+	oldLastPartSize := lastPartInfo.Size * int64(partitionTable.SectorSize)
 	newLastPartEnd := (uint64(lastPartInfo.Start) + newLastPartSizeInSectors) * uint64(partitionTable.SectorSize)
 
 	newDiskSize := newLastPartEnd + gptFooterSize
@@ -350,7 +351,7 @@ func resizeDiskLastPartition(loopback *safeloopback.Loopback, imageFile *os.File
 
 	logger.Log.Infof("Disk size: %s", diskSizeCompareStr(diskSize, int64(newDiskSize)))
 	logger.Log.Infof("Last partition: Size: %s",
-		diskSizeCompareStr(lastPartInfo.Size*int64(partitionTable.SectorSize), int64(newLastPartSize)))
+		diskSizeCompareStr(oldLastPartSize, int64(newLastPartSize)))
 
 	err := resizeDisk(loopback, imageFile, newDiskSize)
 	if err != nil {
@@ -358,8 +359,8 @@ func resizeDiskLastPartition(loopback *safeloopback.Loopback, imageFile *os.File
 	}
 
 	// Resize the last partition.
-	err = growPartitionSize(loopback.DevicePath(), lastPartInfo.Path, newLastPartSizeInSectors, newFilesystemSize,
-		lastPartInfo.FileSystemType, buildDir)
+	err = growPartitionSize(loopback.DevicePath(), lastPartInfo.Path, newLastPartSizeInSectors, uint64(oldLastPartSize),
+		newFilesystemSize, lastPartInfo.FileSystemType, buildDir)
 	if err != nil {
 		return fmt.Errorf("%w:\n%w", ErrPartitionResizeFailed, err)
 	}
@@ -533,8 +534,10 @@ func moveAndGrowPartitions(devicePath string, oldPartitionTable, newPartitionTab
 		// Note: The default value of 0 is interpreted as the filesytem filling the entire partition. So, it is fine if
 		// 'index' is not in 'newFilesystemSizes'.
 		newFilesystemSize := newFilesystemSizes[index]
+		oldFileSystemSize := uint64(oldPartInfo.Size) * uint64(oldPartitionTable.SectorSize)
 
-		err := moveAndGrowPartition(devicePath, oldPartInfo, newPartInfo, newFilesystemSize, buildDir)
+		err := moveAndGrowPartition(devicePath, oldPartInfo, newPartInfo, oldFileSystemSize, newFilesystemSize,
+			buildDir)
 		if err != nil {
 			return fmt.Errorf("%w (partition='%s'):\n%w", ErrPartitionResizeAndMoveFailed, newPartInfo.Path, err)
 		}
@@ -544,7 +547,7 @@ func moveAndGrowPartitions(devicePath string, oldPartitionTable, newPartitionTab
 }
 
 func moveAndGrowPartition(devicePath string, oldPartInfo, newPartInfo diskutils.PartitionTablePartition,
-	newFilesystemSize uint64, buildDir string,
+	oldFileSystemSize uint64, newFilesystemSize uint64, buildDir string,
 ) error {
 	if oldPartInfo.Size == newPartInfo.Size && oldPartInfo.Start == newPartInfo.Start {
 		// Nothing to do.
@@ -569,7 +572,8 @@ func moveAndGrowPartition(devicePath string, oldPartInfo, newPartInfo diskutils.
 
 	if oldPartInfo.Size != newPartInfo.Size {
 		// Resize the filesystem.
-		err := growFileSystem(devicePath, newPartInfo.Path, newPartInfo.FileSystemType, newFilesystemSize, buildDir)
+		err := growFileSystem(devicePath, newPartInfo.Path, newPartInfo.FileSystemType, oldFileSystemSize,
+			newFilesystemSize, buildDir)
 		if err != nil {
 			return err
 		}
@@ -579,9 +583,8 @@ func moveAndGrowPartition(devicePath string, oldPartInfo, newPartInfo diskutils.
 }
 
 // Grow the size of a partition and the filesystem on that partition.
-func growPartitionSize(devicePath string, partPath string, newPartSizeInSectors uint64, newFilesystemSize uint64,
-	partFileSystemType string,
-	buildDir string,
+func growPartitionSize(devicePath string, partPath string, newPartSizeInSectors uint64, oldFileSystemSize uint64,
+	newFilesystemSize uint64, partFileSystemType string, buildDir string,
 ) error {
 	// Resize the partition.
 	// Note: sfdisk will also fix the GPT footer's location at the same time.
@@ -591,7 +594,7 @@ func growPartitionSize(devicePath string, partPath string, newPartSizeInSectors 
 	}
 
 	// Resize the filesystem.
-	err = growFileSystem(devicePath, partPath, partFileSystemType, newFilesystemSize, buildDir)
+	err = growFileSystem(devicePath, partPath, partFileSystemType, oldFileSystemSize, newFilesystemSize, buildDir)
 	if err != nil {
 		return err
 	}
@@ -600,8 +603,8 @@ func growPartitionSize(devicePath string, partPath string, newPartSizeInSectors 
 }
 
 // Grow a filesystem.
-func growFileSystem(diskDevicePath string, partitionPath string, fileSystemType string, newFilesystemSize uint64,
-	buildDir string,
+func growFileSystem(diskDevicePath string, partitionPath string, fileSystemType string, oldFileSystemSize uint64,
+	newFilesystemSize uint64, buildDir string,
 ) error {
 	// Note: For inline verity, the existing verity hash tree does not need to be moved since it will be invalidated
 	// anyway and therefore needs to be completely rewritten.
@@ -617,7 +620,7 @@ func growFileSystem(diskDevicePath string, partitionPath string, fileSystemType 
 		return growBtrfs(diskDevicePath, partitionPath, newFilesystemSize, buildDir)
 
 	case "vfat":
-		return growVfat(diskDevicePath, partitionPath, newFilesystemSize, buildDir)
+		return growVfat(diskDevicePath, partitionPath, oldFileSystemSize, newFilesystemSize, buildDir)
 
 	case "DM_verity_hash":
 		// Nothing to do.

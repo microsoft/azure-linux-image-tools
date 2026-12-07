@@ -58,7 +58,7 @@ func TestGrowVfat(t *testing.T) {
 			require.NoError(t, shell.NewExecBuilder("mkfs.vfat", args...).Execute())
 
 			mountDir := filepath.Join(buildDir, "mount")
-			mount, err := safemount.NewMount(devicePath, mountDir, "vfat", 0, "", true)
+			mount, err := safemount.NewMount(devicePath, mountDir, "vfat", 0, "utf8=1", true)
 			require.NoError(t, err)
 			defer mount.Close()
 
@@ -66,6 +66,7 @@ func TestGrowVfat(t *testing.T) {
 				"EFI/BOOT/BOOTX64.EFI": []byte("bootloader contents"),
 				".hidden":              []byte("hidden file contents"),
 				"empty":                {},
+				"❤️":                   []byte("❤️"),
 			}
 			for path, contents := range files {
 				fullPath := filepath.Join(mountDir, path)
@@ -78,7 +79,7 @@ func TestGrowVfat(t *testing.T) {
 			require.NoError(t, os.Truncate(diskPath, int64(tt.newSize)))
 			require.NoError(t, loopback.RefreshDiskSize())
 
-			require.NoError(t, growVfat(devicePath, devicePath, 0, buildDir))
+			require.NoError(t, growVfat(devicePath, devicePath, tt.oldSize, 0, buildDir))
 
 			newUuid, err := diskutils.ReadFileSystemUuid(devicePath, devicePath)
 			require.NoError(t, err)
@@ -93,7 +94,7 @@ func TestGrowVfat(t *testing.T) {
 			assert.GreaterOrEqual(t, size, tt.newSize*9/10)
 			assert.LessOrEqual(t, size, tt.newSize)
 
-			mount, err = safemount.NewMount(devicePath, mountDir, "vfat", unix.MS_RDONLY, "", true)
+			mount, err = safemount.NewMount(devicePath, mountDir, "vfat", unix.MS_RDONLY, "utf8=1", true)
 			require.NoError(t, err)
 			defer mount.Close()
 			for path, contents := range files {
@@ -115,7 +116,7 @@ func TestGrowVfat(t *testing.T) {
 }
 
 func TestGrowVfatUnalignedSize(t *testing.T) {
-	err := growVfat("nonexistent-disk", "nonexistent-partition", diskutils.KiB, t.TempDir())
+	err := growVfat("nonexistent-disk", "nonexistent-partition", diskutils.MiB, diskutils.KiB, t.TempDir())
 	require.EqualError(t, err,
 		"creating vfat filesystem smaller than the partition has not been implemented")
 }

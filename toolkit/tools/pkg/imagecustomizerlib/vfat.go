@@ -20,7 +20,9 @@ import (
 // It's not really possible to resize a vfat partition, especially if the size change necessitates a format change
 // between FAT12, FAT16, and FAT32. So, this function saves off a copy of the partition, creates a new filesystem in its
 // place, and then copies the files from the old one to the new one.
-func growVfat(diskDevicePath string, partitionDevPath string, newFilesystemSize uint64, buildDir string) error {
+func growVfat(diskDevicePath string, partitionDevPath string, oldFileSystemSize uint64, newFilesystemSize uint64,
+	buildDir string,
+) error {
 	if newFilesystemSize != 0 {
 		//   mkfs.vfat uses the partition size instead of the filesystem size to determine which format (FAT12, FAT16,
 		// FAT32) to use. So, creating the filesystem can fail if chosen format is inappropriate for the filesystem
@@ -44,7 +46,7 @@ func growVfat(diskDevicePath string, partitionDevPath string, newFilesystemSize 
 	oldPartitionFilePath := filepath.Join(buildDir, "vfat.raw")
 	defer os.Remove(oldPartitionFilePath)
 
-	err = copyBlockDeviceToFile(partitionDevPath, oldPartitionFilePath)
+	err = copyBlockDeviceBytesToFile(partitionDevPath, oldPartitionFilePath, int64(oldFileSystemSize))
 	if err != nil {
 		return fmt.Errorf("failed to make backup of vfat partition:\n%w", err)
 	}
@@ -56,7 +58,7 @@ func growVfat(diskDevicePath string, partitionDevPath string, newFilesystemSize 
 	defer oldLoopback.Close()
 
 	oldMountDir := filepath.Join(buildDir, "vfat-old")
-	oldMount, err := safemount.NewMount(oldLoopback.DevicePath(), oldMountDir, "vfat", unix.MS_RDONLY, "",
+	oldMount, err := safemount.NewMount(oldLoopback.DevicePath(), oldMountDir, "vfat", unix.MS_RDONLY, "utf8=1",
 		true /*makeAndDeleteDir*/)
 	if err != nil {
 		return err
@@ -75,7 +77,7 @@ func growVfat(diskDevicePath string, partitionDevPath string, newFilesystemSize 
 	}
 
 	newMountDir := filepath.Join(buildDir, "vfat-new")
-	newMount, err := safemount.NewMount(partitionDevPath, newMountDir, "vfat", 0, "", true /*makeAndDeleteDir*/)
+	newMount, err := safemount.NewMount(partitionDevPath, newMountDir, "vfat", 0, "utf8=1", true /*makeAndDeleteDir*/)
 	if err != nil {
 		return err
 	}
