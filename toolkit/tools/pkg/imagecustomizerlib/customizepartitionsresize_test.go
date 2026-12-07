@@ -22,10 +22,14 @@ import (
 
 // Tests resizing a filesystem.
 func TestGrowPartitionSize(t *testing.T) {
-	for _, fsType := range []string{"ext4", "xfs", "btrfs"} {
+	for _, fsType := range []string{"ext4", "xfs", "btrfs", "vfat"} {
 		for _, noFill := range []bool{false, true} {
 			name := fsType
 			if noFill {
+				if fsType == "vfat" {
+					// Not supported
+					continue
+				}
 				name += "_nofill"
 			}
 
@@ -72,6 +76,7 @@ func testGrowPartitionSize(t *testing.T, fileSystemType string, noFill bool) {
 	if !assert.NoError(t, err) {
 		return
 	}
+	defer loopback.Close()
 
 	diskConfig := configuration.Disk{
 		PartitionTableType: configuration.PartitionTableTypeGpt,
@@ -102,7 +107,7 @@ func testGrowPartitionSize(t *testing.T, fileSystemType string, noFill bool) {
 		expectedFileSystemSize = fileSystemSizeNoFill
 	}
 
-	err = growPartitionSize(loopback.DevicePath(), partPath, partSizeNew/sectorSize, newFileSystemSize,
+	err = growPartitionSize(loopback.DevicePath(), partPath, partSizeNew/sectorSize, partSizeStart, newFileSystemSize,
 		fileSystemType, buildDir)
 	if !assert.NoError(t, err) {
 		return

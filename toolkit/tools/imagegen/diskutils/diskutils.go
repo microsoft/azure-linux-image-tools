@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -842,25 +843,45 @@ func ReadDiskPartitionTable(diskDevPath string) (*PartitionTable, error) {
 		partition.FileSystemType = strings.TrimSpace(stdout)
 
 		// Read the filesystem UUID directly from disk.
-		stdout, _, err = shell.Execute("flock", "--timeout", "5", "--shared", diskDevPath,
-			"blkid", "--probe", "-s", "UUID", "-o", "value", partition.Path)
+		fileSystemUuid, err := ReadFileSystemUuid(diskDevPath, partition.Path)
 		if err != nil {
-			return nil, fmt.Errorf("failed to get filesystem UUID of partition (%s)\n%w", partition.Path, err)
+			return nil, err
 		}
 
-		partition.FileSystemUuid = strings.TrimSpace(stdout)
+		partition.FileSystemUuid = fileSystemUuid
 
 		// Read the filesystem label directly from disk.
-		stdout, _, err = shell.Execute("flock", "--timeout", "5", "--shared", diskDevPath,
-			"blkid", "--probe", "-s", "LABEL", "-o", "value", partition.Path)
+		fileSystemLabel, err := ReadFileSystemLabel(diskDevPath, partition.Path)
 		if err != nil {
-			return nil, fmt.Errorf("failed to get filesystem LABEL of partition (%s)\n%w", partition.Path, err)
+			return nil, err
 		}
 
-		partition.FileSystemLabel = strings.Trim(stdout, "\n")
+		partition.FileSystemLabel = fileSystemLabel
 	}
 
 	return output.PartitionTable, nil
+}
+
+func ReadFileSystemUuid(diskDevPath string, partDevPath string) (string, error) {
+	stdout, _, err := shell.Execute("flock", "--timeout", "5", "--shared", diskDevPath,
+		"blkid", "--probe", "-s", "UUID", "-o", "value", partDevPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to get filesystem UUID of partition (%s)\n%w", partDevPath, err)
+	}
+
+	uuid := strings.TrimSpace(stdout)
+	return uuid, nil
+}
+
+func ReadFileSystemLabel(diskDevPath string, partDevPath string) (string, error) {
+	stdout, _, err := shell.Execute("flock", "--timeout", "5", "--shared", diskDevPath,
+		"blkid", "--probe", "-s", "LABEL", "-o", "value", partDevPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to get filesystem LABEL of partition (%s)\n%w", partDevPath, err)
+	}
+
+	label := strings.Trim(stdout, "\n")
+	return label, nil
 }
 
 // ReadFileSystemType reads the filesystem type of a block device directly from disk. Returns an
@@ -1181,4 +1202,60 @@ func GetXfsDataBlockSize(path string) (uint64, error) {
 	}
 
 	return blockSize, nil
+}
+
+func CopyBlockDeviceToFile(devicePath, outPath string) error {
+	err := copyBlockDeviceToFileHelper(devicePath, outPath, -1)
+	if err != nil {
+		return fmt.Errorf("failed to copy block device (source='%s', destination='%s'):\n%w", devicePath,
+			outPath, err)
+	}
+
+	return nil
+}
+
+func CopyBlockDeviceBytesToFile(devicePath, outPath string, bytes int64) error {
+	err := copyBlockDeviceToFileHelper(devicePath, outPath, bytes)
+	if err != nil {
+		return fmt.Errorf("failed to copy block device (source='%s', destination='%s'):\n%w", devicePath,
+			outPath, err)
+	}
+
+	return nil
+}
+
+func copyBlockDeviceToFileHelper(devicePath, outPath string, bytes int64) error {
+	logger.Log.Debugf("Copying block device %s to %s", devicePath, outPath)
+
+	inFile, err := os.Open(devicePath)
+	if err != nil {
+		return fmt.Errorf("failed to open block device:\n%w", err)
+	}
+	defer inFile.Close()
+
+	outFile, err := os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return fmt.Errorf("failed to open output file:\n%w", err)
+	}
+	defer outFile.Close()
+
+	// Note: io.Copy/CopyN will use sendfile to copy the bytes. So, it should be fast.
+	if bytes < 0 {
+		_, err = io.Copy(outFile, inFile)
+		if err != nil {
+			return err
+		}
+	} else {
+		_, err = io.CopyN(outFile, inFile, bytes)
+		if err != nil {
+			return err
+		}
+	}
+
+	err = outFile.Close()
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
