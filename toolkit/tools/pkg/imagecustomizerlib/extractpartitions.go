@@ -190,7 +190,7 @@ func copyBlockDeviceToFileHelper(devicePath, outPath string, bytes int64) error 
 	}
 	defer inFile.Close()
 
-	outFile, err := os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0x644)
+	outFile, err := os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
 		return fmt.Errorf("failed to open output file:\n%w", err)
 	}
