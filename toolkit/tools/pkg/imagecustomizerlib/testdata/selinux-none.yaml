@@ -1,0 +1,15 @@
+os:
+  kernelCommandLine:
+    replace:
+    - remove:
+      - selinux
+      - security
+
+scripts:
+  postCustomization:
+  - content: |
+      set -eu
+      if [ -f /etc/selinux/config ]; then
+        echo "Error: Base image has SELinux config" 1>&2
+        exit 1
+      fi

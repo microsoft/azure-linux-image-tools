@@ -14,6 +14,7 @@ import (
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/imageconnection"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/testutils"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestCustomizeImageSELinux(t *testing.T) {
@@ -195,6 +196,29 @@ func TestCustomizeImageSELinuxNoPolicy(t *testing.T) {
 	assert.ErrorContains(t, err, "SELinux is enabled but policy file is missing (file='/etc/selinux/config')")
 	assert.ErrorContains(t, err, "please ensure an SELinux policy is installed")
 	assert.ErrorContains(t, err, "the 'selinux-policy' package provides the default policy")
+}
+
+func TestCustomizeImageSELinuxNone(t *testing.T) {
+	baseImage, baseImageInfo := checkSkipForCustomizeDefaultAzureLinuxImage(t)
+
+	if baseImageInfo.Version == baseImageVersionAzl4 {
+		// On Azure Linux 4.0, selinux-policy is installed by default and cannot be removed
+		// because selinux-policy-targeted (a protected package, also installed by default) depends on it,
+		// so the no-policy scenario this test exercises is unreachable.
+		t.Skip("Azure Linux 4.0 ships selinux-policy by default and cannot remove it")
+	}
+
+	testTmpDir := filepath.Join(tmpDir, "TestCustomizeImageSELinuxNoPolicy")
+	defer os.RemoveAll(testTmpDir)
+
+	buildDir := filepath.Join(testTmpDir, "build")
+	outImageFilePath := filepath.Join(testTmpDir, "image.raw")
+	configFile := filepath.Join(testDir, "selinux-none.yaml")
+
+	// Customize image.
+	err := basicCustomizeImageWithConfigFile(t.Context(), buildDir, configFile, baseImage, outImageFilePath, "raw",
+		baseImageInfo.PreviewFeatures)
+	require.NoError(t, err)
 }
 
 func verifyKernelCommandLine(t *testing.T, imageConnection *imageconnection.ImageConnection, hasUkis bool,
