@@ -890,6 +890,11 @@ func getSELinuxModeFromConfigFile(imageChroot safechroot.ChrootInterface, distro
 	// Read the SELinux config file.
 	selinuxConfig, err := file.Read(selinuxConfigFilePath)
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			// SELinux is not installed.
+			return imagecustomizerapi.SELinuxModeDisabled, nil
+		}
+
 		return imagecustomizerapi.SELinuxModeDefault, fmt.Errorf("failed to read SELinux config file (%s):\n%w",
 			selinuxConfigFile, err)
 	}
