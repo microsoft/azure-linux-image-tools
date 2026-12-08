@@ -1,0 +1,51 @@
+# Customization config to create a general purpose Azure Linux 4 image from minimal-os.
+
+previewFeatures:
+- preview-distro-version
+
+os:
+  packages:
+    install:
+    - bzip2
+    - chrony
+    - cloud-init
+    - cloud-utils-growpart
+    - cracklib-dicts
+    - cryptsetup
+    - file
+    - glibc
+    - glibc-langpack-en
+    - grubby
+    - gzip
+    - hyperv-daemons
+    - iputils
+    - irqbalance
+    - kernel-modules
+    - lvm2
+    - lz4
+    - net-tools
+    - nftables
+    - openssh-clients
+    - openssh-server
+    - qemu-guest-agent
+    - selinux-policy-targeted
+    - setup
+    - sudo
+    - tar
+    - wget
+    - which
+    - zlib
+
+  additionalFiles:
+  # Hyper-V and virtio drivers in initramfs.
+  - source: files/00-hyperv.conf
+    destination: /etc/dracut.conf.d/00-hyperv.conf
+  - source: files/00-virtio.conf
+    destination: /etc/dracut.conf.d/00-virtio.conf
+
+  selinux:
+    mode: enforcing
+
+  services:
+    enable:
+    - sshd
