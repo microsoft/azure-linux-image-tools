@@ -4,8 +4,11 @@
 package imagecustomizerlib
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -15,6 +18,7 @@ import (
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/file"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/logger"
 	ociv1 "github.com/opencontainers/image-spec/specs-go/v1"
+	"github.com/ulikunitz/xz"
 	"oras.land/oras-go/v2"
 	"oras.land/oras-go/v2/content"
 	ocifile "oras.land/oras-go/v2/content/file"
@@ -24,13 +28,19 @@ import (
 const ociSupportedFileExtensionsStr = "*.vhdx, *.vhd, *.qcow2, *.img, *.raw"
 
 var OciSupportedFileExtensions = []string{".vhdx", ".vhd", ".qcow2", ".img", ".raw"}
+var OciSupportedFileCompressionExtensions = []string{".xz"}
 
 var (
-	ErrOciDownloadMissingCacheDir = NewImageCustomizerError("Oci:MissingImageCacheDir", "image cache directory (--image-cache-dir) must be provided to download images")
-	ErrOciDownloadCreateCacheDir  = NewImageCustomizerError("Oci:CreateCacheDir", "failed to create image cache directory")
-	ErrOciImageNotFound           = NewImageCustomizerError("Oci:ImageNotFound", "OCI image not found")
-	ErrOciSignatureCheckFailed    = NewImageCustomizerError("Oci:SignatureCheckFailed", "OCI signature check failed")
-	ErrOciOpenRepository          = NewImageCustomizerError("Oci:OpenRepository", "failed to open OCI repository")
+	ErrOciDownloadMissingCacheDir  = NewImageCustomizerError("Oci:MissingImageCacheDir", "image cache directory (--image-cache-dir) must be provided to download images")
+	ErrOciDownloadCreateCacheDir   = NewImageCustomizerError("Oci:CreateCacheDir", "failed to create image cache directory")
+	ErrOciImageNotFound            = NewImageCustomizerError("Oci:ImageNotFound", "OCI image not found")
+	ErrOciSignatureCheckFailed     = NewImageCustomizerError("Oci:SignatureCheckFailed", "OCI signature check failed")
+	ErrOciOpenRepository           = NewImageCustomizerError("Oci:OpenRepository", "failed to open OCI repository")
+	ErrOciImageDecompressionFailed = NewImageCustomizerError("Oci:ImageDecompressionFailed", "failed to decompress image file")
+)
+
+var (
+	magicXz = []byte{0xFD, '7', 'z', 'X', 'Z', 0x00}
 )
 
 // downloadOciImage downloads an OCI image to the local cache directory.
@@ -51,6 +61,7 @@ func downloadOciImage(ctx context.Context, ociImage imagecustomizerapi.OciImage,
 	}
 
 	digestsDir := filepath.Join(imageCacheDir, "digests", string(descriptor.Digest.Algorithm()))
+	decompressedImagesDir := filepath.Join(imageCacheDir, "decompressed", string(descriptor.Digest.Algorithm()))
 
 	err = os.MkdirAll(digestsDir, os.ModePerm)
 	if err != nil {
@@ -58,6 +69,7 @@ func downloadOciImage(ctx context.Context, ociImage imagecustomizerapi.OciImage,
 	}
 
 	digestDir := filepath.Join(digestsDir, string(descriptor.Digest.Encoded()))
+	decompressedImageDir := filepath.Join(decompressedImagesDir, string(descriptor.Digest.Encoded()))
 
 	// Check if image has already been downloaded.
 	digestDirExists, err := file.PathExists(digestDir)
@@ -77,6 +89,11 @@ func downloadOciImage(ctx context.Context, ociImage imagecustomizerapi.OciImage,
 	imageFilePath, err := findImageFileInDirectory(digestDir)
 	if err != nil {
 		return "", err
+	}
+
+	imageFilePath, err = decompressOciImageFileIfNeeded(imageFilePath, decompressedImageDir)
+	if err != nil {
+		return "", fmt.Errorf("%w:\n%w", ErrOciImageDecompressionFailed, err)
 	}
 
 	return imageFilePath, err
@@ -176,7 +193,7 @@ func downloadOciToDirectory(ctx context.Context, sourceRepo content.ReadOnlyStor
 
 	stagingDirPath, err := os.MkdirTemp(parentDir, dirName+".tmp")
 	if err != nil {
-		return fmt.Errorf("failed to create OCI download staging directory (%s):\n%w", stagingDirPath, err)
+		return fmt.Errorf("failed to create OCI download staging directory:\n%w", err)
 	}
 	defer os.RemoveAll(stagingDirPath)
 
@@ -227,8 +244,17 @@ func findImageFileInDirectory(dirPath string) (string, error) {
 			continue
 		}
 
-		fileExt := filepath.Ext(dirEntry.Name())
-		if slices.Contains(OciSupportedFileExtensions, fileExt) {
+		fileName := dirEntry.Name()
+		fileExt := filepath.Ext(fileName)
+
+		// Check for any compression file extensions.
+		imageExt := fileExt
+		if slices.Contains(OciSupportedFileCompressionExtensions, fileExt) {
+			nameWithoutExt := fileName[:len(fileName)-len(fileExt)]
+			imageExt = filepath.Ext(nameWithoutExt)
+		}
+
+		if slices.Contains(OciSupportedFileExtensions, imageExt) {
 			imageFilePaths = append(imageFilePaths, filepath.Join(dirPath, dirEntry.Name()))
 		}
 	}
@@ -245,4 +271,107 @@ func findImageFileInDirectory(dirPath string) (string, error) {
 
 	imageFilePath := imageFilePaths[0]
 	return imageFilePath, nil
+}
+
+func decompressOciImageFileIfNeeded(imageFilePath string, decompressedImageDir string) (string, error) {
+	imageFilePathExt := filepath.Ext(imageFilePath)
+	hasCompressionExt := slices.Contains(OciSupportedFileCompressionExtensions, imageFilePathExt)
+	if !hasCompressionExt {
+		// Not a compressed file. So, use the image file as-is.
+		return imageFilePath, nil
+	}
+
+	logger.Log.Debugf("Decompressing OCI image file (%s)", imageFilePath)
+
+	pathWithoutExt := imageFilePath[:len(imageFilePath)-len(imageFilePathExt)]
+	decompressedImageFileName := filepath.Base(pathWithoutExt)
+
+	decompressedImageFilePath := filepath.Join(decompressedImageDir, decompressedImageFileName)
+	exists, err := file.PathExists(decompressedImageFilePath)
+	if err != nil {
+		return "", err
+	}
+
+	if exists {
+		// File is already decompressed. So, use it.
+		logger.Log.Debugf("Using cached decompressed OCI image file")
+		return decompressedImageFilePath, nil
+	}
+
+	parentDir := filepath.Dir(decompressedImageDir)
+	err = os.MkdirAll(parentDir, os.ModePerm)
+	if err != nil {
+		return "", fmt.Errorf("failed to create decompression cache directory (%s):\n%w", parentDir, err)
+	}
+
+	dirName := filepath.Base(decompressedImageDir)
+
+	// Create a staging directory for the decompression operation.
+	stagingDirPath, err := os.MkdirTemp(parentDir, dirName+".tmp")
+	if err != nil {
+		return "", fmt.Errorf("failed to create decompression staging directory:\n%w", err)
+	}
+	defer os.RemoveAll(stagingDirPath)
+
+	// Decompress the file.
+	stagingImageFilePath := filepath.Join(stagingDirPath, decompressedImageFileName)
+	err = decompressOciImageFile(imageFilePath, stagingImageFilePath)
+	if err != nil {
+		return "", err
+	}
+
+	// Move the result to its final location.
+	err = os.Rename(stagingDirPath, decompressedImageDir)
+	if err != nil {
+		return "", fmt.Errorf("failed to rename decompress directory (old='%s', new='%s):\n%w", stagingDirPath,
+			decompressedImageDir, err)
+	}
+
+	return decompressedImageFilePath, nil
+}
+
+func decompressOciImageFile(inputPath string, outputPath string) error {
+	inputFile, err := os.Open(inputPath)
+	if err != nil {
+		return fmt.Errorf("failed to open compressed file (%s):\n%w", inputPath, err)
+	}
+	defer inputFile.Close()
+
+	inputReader := bufio.NewReader(inputFile)
+
+	maxMagicStrLen := max(len(magicXz))
+	fileHeader, err := inputReader.Peek(maxMagicStrLen)
+	if err != nil {
+		return fmt.Errorf("failed to read compressed file header (%s):\n%w", inputPath, err)
+	}
+
+	var decompressedReader io.Reader
+	switch {
+	case bytes.Equal(fileHeader, magicXz):
+		decompressedReader, err = xz.NewReader(inputReader)
+		if err != nil {
+			return fmt.Errorf("failed to open xz reader (%s):\n%w", inputPath, err)
+		}
+
+	default:
+		return fmt.Errorf("unknown file compression format (%s)", inputPath)
+	}
+
+	outputFile, err := os.OpenFile(outputPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.ModePerm)
+	if err != nil {
+		return fmt.Errorf("failed to open decompression output file (%s):\n%w", outputPath, err)
+	}
+	defer outputFile.Close()
+
+	_, err = io.Copy(outputFile, decompressedReader)
+	if err != nil {
+		return fmt.Errorf("failed to decompress file (input='%s', output='%s'):\n%w", inputPath, outputPath, err)
+	}
+
+	err = outputFile.Close()
+	if err != nil {
+		return fmt.Errorf("failed to close decompression output file (%s):\n%w", outputPath, err)
+	}
+
+	return nil
 }

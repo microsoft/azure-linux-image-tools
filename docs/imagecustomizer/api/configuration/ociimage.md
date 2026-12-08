@@ -15,6 +15,11 @@ The OCI artifact is expected to have a file with one of the following file exten
 - `.img`
 - `.raw`
 
+The image file may optionally also have one of the follow compression file
+extensions after the image file extension (e.g. `.vhdx.xz`):
+
+- `.xz`
+
 If multiple such files exists in the artifact, then an error will occur.
 
 Example:
