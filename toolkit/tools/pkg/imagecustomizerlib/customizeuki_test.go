@@ -1381,7 +1381,7 @@ func TestUkiKernelInfoWritersKeepBaseLayout(t *testing.T) {
 // checkSkipForUkiStubs skips the test unless ukify, objcopy and the host's systemd-boot stubs are available. It returns
 // the UKI stub and addon stub paths.
 func checkSkipForUkiStubs(t *testing.T) (string, string) {
-	for _, command := range []string{"ukify", "objcopy"} {
+	for _, command := range []string{"ukify"} {
 		exists, err := file.CommandExists(command)
 		require.NoError(t, err)
 		if !exists {
@@ -1453,7 +1453,7 @@ func TestCustomizeImageAcltKernelSwapInitramfs(t *testing.T) {
 	require.Len(t, ukiFiles, 1, "kernel swap should leave exactly one main UKI")
 
 	initramfsPath := filepath.Join(testTempDir, "initramfs.img")
-	err = extractSectionFromUkiWithObjcopy(ukiFiles[0], ".initrd", initramfsPath, testTempDir)
+	err = extractSectionFromUkiToFile(ukiFiles[0], ".initrd", initramfsPath)
 	require.NoError(t, err)
 	initramfsInfo, err := os.Stat(initramfsPath)
 	require.NoError(t, err, "the resulting UKI must contain an embedded initramfs")
