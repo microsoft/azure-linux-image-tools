@@ -1453,7 +1453,7 @@ func TestCustomizeImageAcltKernelSwapInitramfs(t *testing.T) {
 	require.Len(t, ukiFiles, 1, "kernel swap should leave exactly one main UKI")
 
 	initramfsPath := filepath.Join(testTempDir, "initramfs.img")
-	err = extractSectionFromUkiWithObjcopy(ukiFiles[0], ".initrd", initramfsPath, testTempDir)
+	err = extractSectionFromUkiToFile(ukiFiles[0], ".initrd", initramfsPath)
 	require.NoError(t, err)
 	initramfsInfo, err := os.Stat(initramfsPath)
 	require.NoError(t, err, "the resulting UKI must contain an embedded initramfs")
