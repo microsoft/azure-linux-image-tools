@@ -6,6 +6,7 @@ package imagecustomizerlib
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/imagecustomizerapi"
@@ -114,6 +115,9 @@ func TestCustomizeImageAZLBaseImageConfigValid(t *testing.T) {
 
 func testCustomizeImageAZLBaseImageConfigValid(t *testing.T, baseImageInfo testBaseImageInfo) {
 	testutils.CheckSkipForCustomizeImageRequirements(t)
+	if baseImageInfo.Version == baseImageVersionAzl2 && runtime.GOARCH != "amd64" {
+		t.Skip("AZL2 only has minimal-os images for AMD64")
+	}
 
 	testTmpDir := filepath.Join(tmpDir, "TestCustomizeImageAZLBaseImageConfigValid"+baseImageInfo.ImageName)
 	defer os.RemoveAll(testTmpDir)
