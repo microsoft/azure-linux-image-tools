@@ -64,7 +64,7 @@ func testCustomizeImagePartitionsToEfi(t *testing.T, testName string, baseImageI
 	verifyEfiPartitionsImage(t, outImageFilePath, baseImageInfo, buildDir, false /*resized*/)
 
 	// Resize disk/partitions.
-	configFile2 := filepath.Join(testDir, "partitions-resize-root.yaml")
+	configFile2 := filepath.Join(testDir, "partitions-resize-root-and-esp.yaml")
 	outImageFilePath2 := filepath.Join(testTmpDir, "image2.raw")
 
 	err = basicCustomizeImageWithConfigFile(t.Context(), buildDir, configFile2, outImageFilePath, outImageFilePath2,
@@ -113,7 +113,7 @@ func verifyEfiPartitionsImage(t *testing.T, outImageFilePath string, baseImageIn
 
 	partitions, err := getDiskPartitionsMap(imageConnection.Loopback().DevicePath())
 	if assert.NoError(t, err, "read partition table") {
-		assert.Equal(t, "", partitions[1].PartLabel)
+		assert.Equal(t, "EFI System Partition", partitions[1].PartLabel)
 		assert.Equal(t, "", partitions[2].PartLabel)
 		assert.Equal(t, "rootfs", partitions[3].PartLabel)
 		assert.Equal(t, "", partitions[4].PartLabel)
@@ -149,14 +149,18 @@ func verifyEfiPartitionsImage(t *testing.T, outImageFilePath string, baseImageIn
 	diskFileInfo, err := os.Stat(outImageFilePath)
 	if assert.NoError(t, err) {
 		if resized {
-			assert.Equal(t, int64(53*diskutils.GiB), diskFileInfo.Size())
+			assert.Equal(t, int64(54440*diskutils.MiB), diskFileInfo.Size())
 		} else {
 			assert.Equal(t, int64(4*diskutils.GiB), diskFileInfo.Size())
 		}
 	}
 
 	// Check the partition sizes.
-	assert.Equal(t, uint64(32*diskutils.MiB), partitions[1].SizeInBytes)  // esp
+	if resized {
+		assert.Equal(t, uint64(200*diskutils.MiB), partitions[1].SizeInBytes) // esp
+	} else {
+		assert.Equal(t, uint64(32*diskutils.MiB), partitions[1].SizeInBytes) // esp
+	}
 	assert.Equal(t, uint64(991*diskutils.MiB), partitions[2].SizeInBytes) // xbootldr
 	if resized {
 		assert.Equal(t, uint64(50*diskutils.GiB), partitions[3].SizeInBytes) // root

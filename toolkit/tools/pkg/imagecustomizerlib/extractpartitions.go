@@ -80,7 +80,8 @@ func extractPartitions(imageLoopDevice string, outDir string, basename string, p
 		partitionFilename := basename + "_" + strconv.Itoa(partitionNum)
 		rawFilename := partitionFilename + ".raw"
 
-		partitionFilepath, err := copyBlockDeviceToFile(outDir, partition.Path, rawFilename)
+		partitionFilepath := filepath.Join(outDir, rawFilename)
+		err = copyBlockDeviceToFile(partition.Path, partitionFilepath)
 		if err != nil {
 			return nil, err
 		}
@@ -160,26 +161,60 @@ func extractRawZstPartition(partitionRawFilepath string, skippableFrameMetadata 
 }
 
 // Creates .raw file for the mentioned partition path.
-func copyBlockDeviceToFile(outDir, devicePath, name string) (filename string, err error) {
-	const (
-		defaultBlockSize = 1024 * 1024 // 1MB
-		squashErrors     = true
-	)
-
-	fullPath := filepath.Join(outDir, name)
-	ddArgs := []string{
-		fmt.Sprintf("if=%s", devicePath),       // Input file.
-		fmt.Sprintf("of=%s", fullPath),         // Output file.
-		fmt.Sprintf("bs=%d", defaultBlockSize), // Size of one copied block.
-		"conv=sparse",
-	}
-
-	err = shell.ExecuteLive(squashErrors, "dd", ddArgs...)
+func copyBlockDeviceToFile(devicePath, outPath string) error {
+	err := copyBlockDeviceToFileHelper(devicePath, outPath, -1)
 	if err != nil {
-		return "", fmt.Errorf("%w (source='%s', destination='%s'):\n%w", ErrPartitionExtractCopyBlockDevice, devicePath, fullPath, err)
+		return fmt.Errorf("%w (source='%s', destination='%s'):\n%w", ErrPartitionExtractCopyBlockDevice, devicePath,
+			outPath, err)
 	}
 
-	return fullPath, nil
+	return nil
+}
+
+func copyBlockDeviceBytesToFile(devicePath, outPath string, bytes int64) error {
+	err := copyBlockDeviceToFileHelper(devicePath, outPath, bytes)
+	if err != nil {
+		return fmt.Errorf("%w (source='%s', destination='%s'):\n%w", ErrPartitionExtractCopyBlockDevice, devicePath,
+			outPath, err)
+	}
+
+	return nil
+}
+
+func copyBlockDeviceToFileHelper(devicePath, outPath string, bytes int64) error {
+	logger.Log.Debugf("Copying block device %s to %s", devicePath, outPath)
+
+	inFile, err := os.Open(devicePath)
+	if err != nil {
+		return fmt.Errorf("failed to open block device:\n%w", err)
+	}
+	defer inFile.Close()
+
+	outFile, err := os.OpenFile(outPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return fmt.Errorf("failed to open output file:\n%w", err)
+	}
+	defer outFile.Close()
+
+	// Note: io.Copy/CopyN will use sendfile to copy the bytes. So, it should be fast.
+	if bytes < 0 {
+		_, err = io.Copy(outFile, inFile)
+		if err != nil {
+			return err
+		}
+	} else {
+		_, err = io.CopyN(outFile, inFile, bytes)
+		if err != nil {
+			return err
+		}
+	}
+
+	err = outFile.Close()
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
 
 // Compress file from .raw to .raw.zst format using zstd.

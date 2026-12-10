@@ -486,6 +486,11 @@ func getFileSystemOptions(targetOs targetos.TargetOs, filesystemType string, isB
 		return options, nil
 
 	default:
+		if fsSizeMiB != 0 {
+			return nil, fmt.Errorf("creating %s filesystem smaller than the partition has not been implemented",
+				filesystemType)
+		}
+
 		args := []string{fmt.Sprintf("mkfs.%s", filesystemType), partDevPath}
 		return args, nil
 	}
