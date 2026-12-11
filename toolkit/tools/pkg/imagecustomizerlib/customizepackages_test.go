@@ -568,9 +568,6 @@ func testCustomizeImagePackagesUrlSourceHelper(t *testing.T, baseImageInfo testB
 	}
 
 	repoFile := filepath.Join(testDir, "repos", repoFileName)
-	if _, err := os.Stat(repoFile); os.IsNotExist(err) {
-		t.Skipf("repo file not found: %s", repoFile)
-	}
 
 	testTmpDir := filepath.Join(tmpDir, fmt.Sprintf("TestCustomizeImagePackagesUrlSource_%s", baseImageInfo.Name))
 	defer os.RemoveAll(testTmpDir)
@@ -578,7 +575,7 @@ func testCustomizeImagePackagesUrlSourceHelper(t *testing.T, baseImageInfo testB
 	buildDir := filepath.Join(testTmpDir, "build")
 
 	outImageFilePath := filepath.Join(testTmpDir, "image.raw")
-	configFile := filepath.Join(testDir, "packages-add-oras.yaml")
+	configFile := filepath.Join(testDir, "packages-add-kubectl.yaml")
 
 	// Customize image.
 	err := CustomizeImageWithConfigFile(t.Context(), configFile, ImageCustomizerOptions{
@@ -587,7 +584,7 @@ func testCustomizeImagePackagesUrlSourceHelper(t *testing.T, baseImageInfo testB
 		RpmsSources:          []string{repoFile},
 		OutputImageFile:      outImageFilePath,
 		OutputImageFormat:    "raw",
-		UseBaseImageRpmRepos: true,
+		UseBaseImageRpmRepos: false,
 		PreviewFeatures:      baseImageInfo.PreviewFeatures,
 	})
 	if !assert.NoError(t, err) {
@@ -602,7 +599,7 @@ func testCustomizeImagePackagesUrlSourceHelper(t *testing.T, baseImageInfo testB
 
 	// Ensure packages were installed.
 	ensureFilesExist(t, imageConnection,
-		"/usr/bin/oras",
+		"/usr/bin/kubectl",
 	)
 }
 
@@ -672,7 +669,7 @@ func testCustomizeImagePackagesBadRepoHelper(t *testing.T, baseImageInfo testBas
 	buildDir := filepath.Join(testTmpDir, "build")
 
 	outImageFilePath := filepath.Join(testTmpDir, "image.raw")
-	configFile := filepath.Join(testDir, "packages-add-oras.yaml")
+	configFile := filepath.Join(testDir, "packages-add-kubectl.yaml")
 
 	repoFile := filepath.Join(testDir, "repos/bad-repo.repo")
 
