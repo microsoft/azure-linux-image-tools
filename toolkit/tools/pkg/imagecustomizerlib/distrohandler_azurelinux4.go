@@ -16,6 +16,7 @@ import (
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/imagecustomizerapi"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/imagegen/diskutils"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/imagegen/installutils"
+	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/file"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/imageconnection"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/logger"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/resources"
@@ -365,16 +366,32 @@ func (d *azureLinux4DistroHandler) GetBootArchConfig() (BootFilesArchConfig, err
 	return bootArchConfigFromMap(bootloaderFilesConfigAzl4)
 }
 
+func (d *azureLinux4DistroHandler) isPackageDatabaseAvailable(imageChroot safechroot.ChrootInterface) (bool, error) {
+	exists, err := file.PathExists(filepath.Join(imageChroot.RootDir(), rpmDatabasePathFedora))
+	if err != nil {
+		// RPM database is not found.
+		return false, fmt.Errorf("failed to check if rpm db exists:\n%w", err)
+	}
+
+	return exists, nil
+}
+
 func (d *azureLinux4DistroHandler) ValidateOs(imageChroot safechroot.ChrootInterface, toolsChroot *safechroot.Chroot,
 ) error {
-	unsignedSystemsBootInstalled, err := d.IsPackageInstalled(imageChroot, toolsChroot, systemdBootUnsignedPackageAzl4)
+	packageDbAvailable, err := d.isPackageDatabaseAvailable(imageChroot)
 	if err != nil {
 		return err
 	}
+	if packageDbAvailable {
+		unsignedSystemsBootInstalled, err := d.IsPackageInstalled(imageChroot, toolsChroot, systemdBootUnsignedPackageAzl4)
+		if err != nil {
+			return err
+		}
 
-	if unsignedSystemsBootInstalled {
-		logger.Log.Warnf("Detected package (%s): Customized image will fail Secure Boot verification",
-			systemdBootUnsignedPackageAzl4)
+		if unsignedSystemsBootInstalled {
+			logger.Log.Warnf("Detected package (%s): Customized image will fail Secure Boot verification",
+				systemdBootUnsignedPackageAzl4)
+		}
 	}
 
 	return nil

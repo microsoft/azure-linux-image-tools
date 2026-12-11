@@ -220,11 +220,6 @@ func doOsCustomizations(ctx context.Context, rc *ResolvedConfig, osImageConnecti
 		return err
 	}
 
-	err = distroHandler.ValidateOs(imageChroot, toolsChroot)
-	if err != nil {
-		return err
-	}
-
 	err = finalizePackageManagement(ctx, distroHandler, imageChroot, toolsChroot, buildTime,
 		rc.PackageManifestMode, rc.RemovePackageManager)
 	if err != nil {
@@ -262,6 +257,11 @@ func doOsCustomizations(ctx context.Context, rc *ResolvedConfig, osImageConnecti
 	err = checkForInstalledKernel(ctx, imageChroot)
 	if err != nil {
 		return err
+	}
+
+	err = distroHandler.ValidateOs(imageChroot, toolsChroot)
+	if err != nil {
+		return fmt.Errorf("%w:\n%w", ErrOsValidationFailed, err)
 	}
 
 	return nil
