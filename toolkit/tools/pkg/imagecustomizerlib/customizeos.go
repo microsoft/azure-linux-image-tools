@@ -259,6 +259,11 @@ func doOsCustomizations(ctx context.Context, rc *ResolvedConfig, osImageConnecti
 		return err
 	}
 
+	err = distroHandler.ValidateOs(imageChroot, toolsChroot)
+	if err != nil {
+		return fmt.Errorf("%w:\n%w", ErrOsValidationFailed, err)
+	}
+
 	return nil
 }
 

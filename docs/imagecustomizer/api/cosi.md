@@ -9,10 +9,12 @@ nav_order: 3
 
 ## Revision Summary
 
-| Revision | Spec Date   |
-|----------|-------------|
-| 1.1      | TBD         |
-| 1.0      | 2024-10-09  |
+| Revision | Spec Date  |
+|----------|------------|
+| 1.3      | 2026-12-01 |
+| 1.2      | 2026-01-30 |
+| 1.1      | 2025-07-15 |
+| 1.0      | 2024-10-09 |
 
 ## COSI File Format
 
@@ -151,23 +153,24 @@ objects. Each object represents a package installed in the OS.
 | Field         | Type                                     | Added in | Required                         | Description                 |
 | ------------- | ---------------------------------------- | -------- | -------------------------------- | --------------------------- |
 | `type`        | [`BootloaderType`](#bootloadertype-enum) | 1.1      | Yes (since 1.1)                  | The type of the bootloader. |
-| `systemdBoot` | `SystemDBoot`                            | 1.1      | When `type` == `systemd-boot`    | systemd-boot configuration. |
+| `systemdBoot` | `SystemDBoot`                            | 1.1      | When `type` uses systemd-boot    | systemd-boot configuration. |
 
 _Notes:_
 
-The `systemd-boot` field is required if the `type` field is set to
-`systemd-boot`. It MUST be omitted OR set to `null` if the `type`
-field is set to any other value.
+The `systemdBoot` field is required for `systemd-boot` and
+`efitreeloader-mshv-systemd-boot`. It MUST be omitted OR set to `null` for
+other bootloader types.
 
 ##### `BootloaderType` Enum
 
 A string that represents the primary bootloader used in the contained OS. These
 are the valid values for the `type` field in the `bootloader` object:
 
-| Value          | Description                                         |
-| -------------- | --------------------------------------------------- |
-| `systemd-boot` | The system is using systemd-boot as the bootloader. |
-| `grub`         | The system is using GRUB as the bootloader.         |
+| Value                             | Added in | Description                                               |
+| --------------------------------- | -------- | --------------------------------------------------------- |
+| `systemd-boot`                    | 1.1      | The system is using systemd-boot as the bootloader.       |
+| `grub`                            | 1.1      | The system is using GRUB as the bootloader.               |
+| `efitreeloader-mshv-systemd-boot` | 1.3      | Boots through efitreeloader and MSHV before systemd-boot. |
 
 ##### `SystemDBoot` Object
 

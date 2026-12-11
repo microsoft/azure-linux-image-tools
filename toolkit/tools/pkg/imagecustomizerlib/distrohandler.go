@@ -185,6 +185,9 @@ type DistroHandler interface {
 	// GetBootArchConfig returns the boot-files configuration appropriate for this distro on the current runtime
 	// architecture.
 	GetBootArchConfig() (BootFilesArchConfig, error)
+
+	// ValidateOs checks the OS image for common problems.
+	ValidateOs(imageChroot safechroot.ChrootInterface, toolsChroot *safechroot.Chroot) error
 }
 
 // NewDistroHandler creates a distro handler directly from TargetOs
