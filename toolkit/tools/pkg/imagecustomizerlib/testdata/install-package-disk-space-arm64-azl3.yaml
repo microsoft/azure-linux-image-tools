@@ -4,7 +4,7 @@ storage:
   - partitionTableType: gpt
 
     # Create a small-ish disk.
-    maxSize: 810M
+    maxSize: 850M
     partitions:
     - id: esp
       type: esp
