@@ -187,3 +187,21 @@ func removePackageManagementFiles(imageChroot *safechroot.Chroot, filesAndDirsTo
 
 	return nil
 }
+
+func areAnyOfThesePackagesInstalled(distroHandler DistroHandler, imageChroot safechroot.ChrootInterface,
+	toolsChroot *safechroot.Chroot, packages []string,
+) (bool, error) {
+	for _, pkg := range packages {
+		logger.Log.Debugf("Checking if package (%s) is installed", pkg)
+		installed, err := distroHandler.IsPackageInstalled(imageChroot, toolsChroot, pkg)
+		if err != nil {
+			return false, err
+		}
+
+		if installed {
+			return true, nil
+		}
+	}
+
+	return false, nil
+}

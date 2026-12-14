@@ -219,15 +219,13 @@ func (d *fedoraDistroHandler) DetectBootloaderType(imageChroot safechroot.Chroot
 	default:
 		grubEfiPackage = grubEfiPackageFedoraArm64
 	}
-	bootloaderType, _, err := detectBootloaderType(d, imageChroot, toolsChroot, []string{grubEfiPackage}, []string{systemdBootPackage})
-	return bootloaderType, err
+	return detectBootloaderType(d, imageChroot, toolsChroot, []string{grubEfiPackage}, []string{systemdBootPackage})
 }
 
 func (d *fedoraDistroHandler) ValidateUkiDependencies(imageChroot safechroot.ChrootInterface,
 	toolsChroot *safechroot.Chroot,
 ) error {
-	_, err := validateUkiDependencies(d, imageChroot, toolsChroot, []string{systemdBootPackage})
-	return err
+	return validateUkiDependencies(d, imageChroot, toolsChroot, []string{systemdBootPackage})
 }
 
 func (d *fedoraDistroHandler) GetEspDir() string {
@@ -386,4 +384,8 @@ func (d *fedoraDistroHandler) RootMissingMountDirectories() bool {
 
 func (d *fedoraDistroHandler) GetBootArchConfig() (BootFilesArchConfig, error) {
 	return bootArchConfigFromMap(bootloaderFilesConfigFedora)
+}
+
+func (d *fedoraDistroHandler) ValidateOs(imageChroot safechroot.ChrootInterface, toolsChroot *safechroot.Chroot) error {
+	return nil
 }

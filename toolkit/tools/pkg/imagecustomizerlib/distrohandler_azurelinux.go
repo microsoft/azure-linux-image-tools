@@ -131,15 +131,13 @@ func (d *azureLinuxDistroHandler) ListInstalledPackagesForSpdx(imageChroot safec
 func (d *azureLinuxDistroHandler) DetectBootloaderType(imageChroot safechroot.ChrootInterface,
 	toolsChroot *safechroot.Chroot,
 ) (cosiapi.BootloaderType, error) {
-	bootloaderType, _, err := detectBootloaderType(d, imageChroot, toolsChroot, grubEfiPackagesAzl3, systemdBootPackagesAzl3)
-	return bootloaderType, err
+	return detectBootloaderType(d, imageChroot, toolsChroot, grubEfiPackagesAzl3, systemdBootPackagesAzl3)
 }
 
 func (d *azureLinuxDistroHandler) ValidateUkiDependencies(imageChroot safechroot.ChrootInterface,
 	toolsChroot *safechroot.Chroot,
 ) error {
-	_, err := validateUkiDependencies(d, imageChroot, toolsChroot, systemdBootPackagesAzl3)
-	return err
+	return validateUkiDependencies(d, imageChroot, toolsChroot, systemdBootPackagesAzl3)
 }
 
 func (d *azureLinuxDistroHandler) GetEspDir() string {
@@ -307,4 +305,8 @@ func (d *azureLinuxDistroHandler) RootMissingMountDirectories() bool {
 
 func (d *azureLinuxDistroHandler) GetBootArchConfig() (BootFilesArchConfig, error) {
 	return bootArchConfigFromMap(bootloaderFilesConfigAzureLinux)
+}
+
+func (d *azureLinuxDistroHandler) ValidateOs(imageChroot safechroot.ChrootInterface, toolsChroot *safechroot.Chroot) error {
+	return nil
 }

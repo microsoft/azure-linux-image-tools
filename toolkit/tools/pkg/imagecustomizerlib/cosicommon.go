@@ -235,7 +235,7 @@ func buildCosiFile(sourceDir string, outputFile string, partitions []outputParti
 	}
 
 	metadata := cosiapi.MetadataJson{
-		Version:    "1.2",
+		Version:    cosiapi.VersionLatest,
 		OsArch:     getArchitectureForCosi(),
 		Id:         imageUuidStr,
 		Disk:       diskInfo,
@@ -393,8 +393,7 @@ func extractCosiBootMetadata(buildDirAbs string, imageConnection *imageconnectio
 	}
 
 	switch bootloaderType {
-	case cosiapi.BootloaderTypeSystemdBoot:
-
+	case cosiapi.BootloaderTypeSystemdBoot, cosiapi.BootloaderTypeEfitreeloaderMshvSystemdBoot:
 		entries, err := collectSystemdBootEntriesForCosi(buildDirAbs, imageConnection, distroHandler)
 		if err != nil {
 			return nil, err
@@ -405,7 +404,7 @@ func extractCosiBootMetadata(buildDirAbs string, imageConnection *imageconnectio
 		}
 
 		return &cosiapi.Bootloader{
-			Type:        cosiapi.BootloaderTypeSystemdBoot,
+			Type:        bootloaderType,
 			SystemdBoot: &cosiapi.SystemDBoot{Entries: entries},
 		}, nil
 
@@ -644,32 +643,4 @@ func padToMegabyte(imageFile string) error {
 	}
 
 	return nil
-}
-
-// detectBootloaderType reports which bootloader is installed in imageChroot by probing for the presence of any
-// candidate package. The name of the detected package is also returned. toolsChroot has the same semantics as in
-// DistroHandler.IsPackageInstalled.
-func detectBootloaderType(distroHandler DistroHandler, imageChroot safechroot.ChrootInterface,
-	toolsChroot *safechroot.Chroot, grubEfiPackages, systemdBootPackages []string,
-) (cosiapi.BootloaderType, string, error) {
-	for _, pkg := range grubEfiPackages {
-		logger.Log.Debugf("Checking if package (%s) is installed", pkg)
-		installed, err := distroHandler.IsPackageInstalled(imageChroot, toolsChroot, pkg)
-		if err != nil {
-			return "", "", err
-		}
-		if installed {
-			return cosiapi.BootloaderTypeGrub, pkg, nil
-		}
-	}
-	pkg, err := isSystemdBootPackageInstalled(distroHandler, imageChroot, toolsChroot, systemdBootPackages)
-	if err == nil {
-		return cosiapi.BootloaderTypeSystemdBoot, pkg, nil
-	}
-
-	allPackages := slices.Concat(grubEfiPackages, systemdBootPackages)
-	if len(allPackages) == 1 {
-		return "", "", fmt.Errorf("unknown bootloader: package (%s) is not installed", allPackages[0])
-	}
-	return "", "", fmt.Errorf("unknown bootloader: none of the packages (%v) are installed", allPackages)
 }

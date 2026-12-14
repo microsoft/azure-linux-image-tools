@@ -55,6 +55,7 @@ var (
 	ErrCustomizeDownloadImage   = NewImageCustomizerError("Customizer:DownloadImage", "failed to download image")
 	ErrOutputSelinuxPolicy      = NewImageCustomizerError("Customizer:OutputSelinuxPolicy", "failed to output SELinux policy")
 	ErrOutputPackageManifest    = NewImageCustomizerError("Customizer:OutputPackageManifest", "failed to output package manifest")
+	ErrOsValidationFailed       = NewImageCustomizerError("Customizer:OsValidationFailed", "failed to validate OS")
 
 	// Image conversion errors
 	ErrConvertInputImage       = NewImageCustomizerError("ImageConversion:ConvertInput", "failed to convert input image to a raw image")

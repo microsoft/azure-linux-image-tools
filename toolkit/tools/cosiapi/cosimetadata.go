@@ -3,8 +3,17 @@ package cosiapi
 type BootloaderType string
 
 const (
-	BootloaderTypeGrub        BootloaderType = "grub"
-	BootloaderTypeSystemdBoot BootloaderType = "systemd-boot"
+	Version_1_0   = "1.0"
+	Version_1_1   = "1.1"
+	Version_1_2   = "1.2"
+	Version_1_3   = "1.3"
+	VersionLatest = Version_1_3
+)
+
+const (
+	BootloaderTypeGrub                         BootloaderType = "grub"
+	BootloaderTypeSystemdBoot                  BootloaderType = "systemd-boot"
+	BootloaderTypeEfitreeloaderMshvSystemdBoot BootloaderType = "efitreeloader-mshv-systemd-boot"
 )
 
 type SystemDBootEntryType string
