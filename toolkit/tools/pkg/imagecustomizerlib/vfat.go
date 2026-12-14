@@ -65,7 +65,13 @@ func growVfat(diskDevicePath string, partitionDevPath string, oldFileSystemSize 
 	}
 	defer oldMount.Close()
 
-	args := []string{"--timeout", "5", diskDevicePath, "mkfs.vfat", "-i", strings.ReplaceAll(uuid, "-", "")}
+	mkfsUuid := strings.ReplaceAll(uuid, "-", "")
+	if mkfsUuid == "" {
+		// blkid will return an empty string if the UUID is all zeros.
+		// mkfs.vfat will use a new random UUID if -i is ommitted and will report an error if the value is empty.
+		mkfsUuid = "00000000"
+	}
+	args := []string{"--timeout", "5", diskDevicePath, "mkfs.vfat", "-i", mkfsUuid}
 	if label != "" {
 		args = append(args, "-n", label)
 	}
