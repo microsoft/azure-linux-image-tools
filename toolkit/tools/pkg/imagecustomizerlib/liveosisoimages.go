@@ -54,8 +54,69 @@ type StageFile struct {
 	targetName    string
 }
 
+// Cleans /boot, preserving entries that match saveGlobPatterns and the contents of matching directories.
+// Patterns are relative to /boot and start with "/", for example "/loader/entries/*.conf".
+func cleanBootDirectory(bootFolder string, saveGlobPatterns []string) error {
+	logger.Log.Infof("Cleaning /boot")
+
+	for _, pattern := range saveGlobPatterns {
+		if _, err := filepath.Match(pattern, ""); err != nil {
+			return fmt.Errorf("invalid /boot save pattern (%q):\n%w", pattern, err)
+		}
+	}
+
+	info, err := os.Lstat(bootFolder)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("failed to inspect (%s):\n%w", bootFolder, err)
+	}
+
+	var clean func(path, bootPath string, isDir bool) (bool, error)
+	clean = func(path, bootPath string, isDir bool) (bool, error) {
+		for _, pattern := range saveGlobPatterns {
+			matched, err := filepath.Match(pattern, bootPath)
+			if err != nil {
+				return false, fmt.Errorf("invalid /boot save pattern (%q):\n%w", pattern, err)
+			}
+			if matched {
+				return true, nil
+			}
+		}
+
+		if isDir {
+			entries, err := os.ReadDir(path)
+			if err != nil {
+				return false, fmt.Errorf("failed to read directory (%s):\n%w", path, err)
+			}
+
+			keep := false
+			for _, entry := range entries {
+				name := entry.Name()
+				childKept, err := clean(filepath.Join(path, name), filepath.Join(bootPath, name), entry.IsDir())
+				if err != nil {
+					return false, err
+				}
+				keep = keep || childKept
+			}
+			if keep {
+				return true, nil
+			}
+		}
+
+		if err := os.Remove(path); err != nil {
+			return false, fmt.Errorf("failed to remove (%s):\n%w", path, err)
+		}
+		return false, nil
+	}
+
+	_, err = clean(bootFolder, "/", info.IsDir())
+	return err
+}
+
 func cleanFullOSFolderForLiveOS(fullOSDir string, kdumpBootFiles *imagecustomizerapi.KdumpBootFilesType,
-	kdumpBootFilesMap map[string]*KdumpBootFiles,
+	kdumpBootFilesMap map[string]*KdumpBootFiles, saveBootGlobs []string,
 ) error {
 	fstabFile := filepath.Join(fullOSDir, "/etc/fstab")
 	logger.Log.Debugf("Deleting fstab from %s", fstabFile)
@@ -65,9 +126,8 @@ func cleanFullOSFolderForLiveOS(fullOSDir string, kdumpBootFiles *imagecustomize
 		return fmt.Errorf("failed to delete fstab:\n%w", err)
 	}
 
-	logger.Log.Infof("Deleting /boot")
 	bootFolder := filepath.Join(fullOSDir, "boot")
-	err = os.RemoveAll(bootFolder)
+	err = cleanBootDirectory(bootFolder, saveBootGlobs)
 	if err != nil {
 		return fmt.Errorf("failed to remove the /boot folder from the source image:\n%w", err)
 	}
@@ -110,11 +170,11 @@ func cleanFullOSFolderForLiveOS(fullOSDir string, kdumpBootFiles *imagecustomize
 }
 
 func createFullOSInitrdImage(writeableRootfsDir string, kernelKdumpFiles *imagecustomizerapi.KdumpBootFilesType,
-	kdumpBootFilesMap map[string]*KdumpBootFiles, outputInitrdPath string,
+	kdumpBootFilesMap map[string]*KdumpBootFiles, outputInitrdPath string, saveBootGlobs []string,
 ) error {
 	logger.Log.Infof("Creating full OS initrd")
 
-	err := cleanFullOSFolderForLiveOS(writeableRootfsDir, kernelKdumpFiles, kdumpBootFilesMap)
+	err := cleanFullOSFolderForLiveOS(writeableRootfsDir, kernelKdumpFiles, kdumpBootFilesMap, saveBootGlobs)
 	if err != nil {
 		return fmt.Errorf("failed to clean root filesystem directory (%s):\n%w", writeableRootfsDir, err)
 	}
@@ -227,11 +287,11 @@ func createBootstrapInitrdImage(writeableRootfsDir, kernelVersion, outputInitrdP
 }
 
 func createSquashfsImage(writeableRootfsDir string, kdumpBootFiles *imagecustomizerapi.KdumpBootFilesType,
-	kdumpBootFilesMap map[string]*KdumpBootFiles, outputSquashfsPath string,
+	kdumpBootFilesMap map[string]*KdumpBootFiles, outputSquashfsPath string, saveBootGlobs []string,
 ) error {
 	logger.Log.Infof("Creating squashfs")
 
-	err := cleanFullOSFolderForLiveOS(writeableRootfsDir, kdumpBootFiles, kdumpBootFilesMap)
+	err := cleanFullOSFolderForLiveOS(writeableRootfsDir, kdumpBootFiles, kdumpBootFilesMap, saveBootGlobs)
 	if err != nil {
 		return fmt.Errorf("failed to clean root filesystem directory (%s):\n%w", writeableRootfsDir, err)
 	}

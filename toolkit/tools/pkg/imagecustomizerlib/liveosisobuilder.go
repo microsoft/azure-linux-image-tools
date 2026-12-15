@@ -27,6 +27,7 @@ type LiveOSConfig struct {
 	kdumpBootFiles    *imagecustomizerapi.KdumpBootFilesType
 	bootstrapBaseUrl  string
 	bootstrapFileUrl  string
+	saveBootFiles     []string
 }
 
 func resolveInitramfsType(inputArtifactsStore *IsoArtifactsStore, outputInitramfsType imagecustomizerapi.InitramfsImageType,
@@ -90,6 +91,7 @@ func buildLiveOSConfig(inputArtifactsStore *IsoArtifactsStore, resolvedIso image
 		config.kernelCommandLine = resolvedIso.KernelCommandLine
 		config.initramfsType = resolvedIso.InitramfsType
 		config.kdumpBootFiles = resolvedIso.KdumpBootFiles
+		config.saveBootFiles = resolvedIso.SaveBootFiles
 
 		config.initramfsType, convertingInitramfsType = resolveInitramfsType(inputArtifactsStore, config.initramfsType,
 			imagecustomizerapi.InitramfsImageTypeBootstrap)
@@ -102,6 +104,7 @@ func buildLiveOSConfig(inputArtifactsStore *IsoArtifactsStore, resolvedIso image
 		config.kdumpBootFiles = resolvedPxe.KdumpBootFiles
 		config.bootstrapBaseUrl = resolvedPxe.BootstrapBaseUrl
 		config.bootstrapFileUrl = resolvedPxe.BootstrapFileUrl
+		config.saveBootFiles = resolvedIso.SaveBootFiles
 
 		config.initramfsType, convertingInitramfsType = resolveInitramfsType(inputArtifactsStore, config.initramfsType,
 			imagecustomizerapi.InitramfsImageTypeFullOS)
@@ -306,7 +309,7 @@ func createLiveOSFromRawHelper(ctx context.Context, buildDir string, inputArtifa
 		outputInitrdPath := filepath.Join(artifactsStore.files.artifactsDir, initrdImage)
 		// Generate the initrd image
 		err = createFullOSInitrdImage(writeableRootfsDir, liveosConfig.kdumpBootFiles,
-			artifactsStore.files.kdumpBootFiles, outputInitrdPath)
+			artifactsStore.files.kdumpBootFiles, outputInitrdPath, liveosConfig.saveBootFiles)
 		if err != nil {
 			return fmt.Errorf("failed to create initrd image:\n%w", err)
 		}
@@ -325,7 +328,7 @@ func createLiveOSFromRawHelper(ctx context.Context, buildDir string, inputArtifa
 		// Generate the squashfs image
 		outputSquashfsPath := filepath.Join(artifactsStore.files.artifactsDir, liveOSImage)
 		err = createSquashfsImage(writeableRootfsDir, liveosConfig.kdumpBootFiles,
-			artifactsStore.files.kdumpBootFiles, outputSquashfsPath)
+			artifactsStore.files.kdumpBootFiles, outputSquashfsPath, liveosConfig.saveBootFiles)
 		if err != nil {
 			return fmt.Errorf("failed to create squashfs image:\n%w", err)
 		}

@@ -23,8 +23,61 @@ import (
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/testutils"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/unix"
 )
+
+func TestCleanBootDirectoryPreservesMatches(t *testing.T) {
+	root := t.TempDir()
+	boot := filepath.Join(root, "boot")
+	kept := []string{"efi/EFI/BOOT/BOOTX64.EFI", "loader/entries/live.conf"}
+	removed := []string{"vmlinuz", "loader/entries/old.txt", "unused/efi/EFI/BOOT/BOOTX64.EFI"}
+
+	for _, name := range append(kept, removed...) {
+		path := filepath.Join(boot, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		require.NoError(t, os.WriteFile(path, []byte(name), 0o600))
+	}
+
+	outside := filepath.Join(root, "outside")
+	require.NoError(t, os.Mkdir(outside, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "keep"), nil, 0o600))
+	require.NoError(t, os.Symlink(outside, filepath.Join(boot, "outside-link")))
+
+	require.NoError(t, cleanBootDirectory(boot, []string{"/efi", "/loader/entries/*.conf"}))
+
+	for _, name := range kept {
+		data, err := os.ReadFile(filepath.Join(boot, name))
+		require.NoError(t, err)
+		assert.Equal(t, name, string(data))
+	}
+	for _, name := range append(removed, "outside-link") {
+		_, err := os.Lstat(filepath.Join(boot, name))
+		assert.ErrorIs(t, err, os.ErrNotExist, name)
+	}
+	assert.NoDirExists(t, filepath.Join(boot, "unused"))
+	assert.FileExists(t, filepath.Join(outside, "keep"))
+}
+
+func TestCleanBootDirectoryRemovesBootWhenNothingMatches(t *testing.T) {
+	boot := filepath.Join(t.TempDir(), "boot")
+	require.NoError(t, os.Mkdir(boot, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(boot, "vmlinuz"), nil, 0o600))
+
+	require.NoError(t, cleanBootDirectory(boot, []string{"/missing"}))
+	assert.NoDirExists(t, boot)
+	require.NoError(t, cleanBootDirectory(boot, nil))
+}
+
+func TestCleanBootDirectoryRejectsInvalidGlobBeforeRemovingFiles(t *testing.T) {
+	boot := t.TempDir()
+	kernel := filepath.Join(boot, "vmlinuz")
+	require.NoError(t, os.WriteFile(kernel, nil, 0o600))
+
+	err := cleanBootDirectory(boot, []string{"/*", "/["})
+	require.ErrorIs(t, err, filepath.ErrBadPattern)
+	assert.FileExists(t, kernel)
+}
 
 func createConfig(t *testing.T, baseImageVersion string, fileNames, kernelParameter string, initramfsType imagecustomizerapi.InitramfsImageType,
 	bootstrapFileUrl string, enlargeDisk, enableOsConfig, bootstrapPrereqs, twoKernels bool, kdumpBootFiles imagecustomizerapi.KdumpBootFilesType,

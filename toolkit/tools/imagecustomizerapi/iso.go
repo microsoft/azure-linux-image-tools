@@ -5,6 +5,7 @@ package imagecustomizerapi
 
 import (
 	"fmt"
+	"path/filepath"
 )
 
 // Iso defines how the generated iso media should be configured.
@@ -13,6 +14,7 @@ type Iso struct {
 	AdditionalFiles   AdditionalFileList  `yaml:"additionalFiles" json:"additionalFiles,omitempty"`
 	InitramfsType     InitramfsImageType  `yaml:"initramfsType" json:"initramfsType,omitempty"`
 	KdumpBootFiles    *KdumpBootFilesType `yaml:"kdumpBootFiles" json:"kdumpBootFiles,omitempty"`
+	SaveBootFiles     []string            `yaml:"saveBootFiles" json:"saveBootFiles,omitempty"`
 }
 
 func (i *Iso) IsValid() error {
@@ -42,6 +44,20 @@ func (i *Iso) IsValid() error {
 		if err != nil {
 			return fmt.Errorf("invalid kdumpBootFiles:\n%w", err)
 		}
+	}
+
+	for i, pattern := range i.SaveBootFiles {
+		if err := isValidSaveBootFile(pattern); err != nil {
+			return fmt.Errorf("invalid saveBootFiles item at index %d:\n%w", i, err)
+		}
+	}
+
+	return nil
+}
+
+func isValidSaveBootFile(pattern string) error {
+	if _, err := filepath.Match(pattern, ""); err != nil {
+		return fmt.Errorf("invalid pattern (%q):\n%w", pattern, err)
 	}
 
 	return nil
