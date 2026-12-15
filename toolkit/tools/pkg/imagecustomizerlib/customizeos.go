@@ -19,10 +19,13 @@ const (
 	buildTimeFormatUtc = "2006-01-02T15:04:05Z"
 )
 
-var ErrUkiKernelModified = NewImageCustomizerError("UKI:KernelModified",
-	"kernel binaries detected in /boot after package operations. "+
-		"'passthrough' mode preserves the existing kernel and initramfs. "+
-		"Use 'mode: create' to regenerate UKIs with updated kernels")
+var (
+	ErrUkiKernelModified = NewImageCustomizerError("UKI:KernelModified",
+		"kernel binaries detected in /boot after package operations. "+
+			"'passthrough' mode preserves the existing kernel and initramfs. "+
+			"Use 'mode: create' to regenerate UKIs with updated kernels")
+	ErrFailedToCleanBootArtifacts = NewImageCustomizerError("Customizer:FailedToCleanBootArtifacts", "failed to clean the boot artifacts")
+)
 
 func doOsCustomizations(ctx context.Context, rc *ResolvedConfig, osImageConnection *osImageConnection,
 	partitionsCustomized bool, partitionsLayout []fstabEntryPartNum, distroHandler DistroHandler,
@@ -85,6 +88,13 @@ func doOsCustomizations(ctx context.Context, rc *ResolvedConfig, osImageConnecti
 					return err
 				}
 			}
+		}
+	}
+
+	if partitionsCustomized {
+		err = distroHandler.CleanBootArtifacts(ctx, imageChroot)
+		if err != nil {
+			return fmt.Errorf("%w:\n%w", ErrFailedToCleanBootArtifacts, err)
 		}
 	}
 
@@ -201,7 +211,7 @@ func doOsCustomizations(ctx context.Context, rc *ResolvedConfig, osImageConnecti
 	}
 
 	if partitionsCustomized {
-		err = distroHandler.RegenerateBoot(ctx, imageChroot)
+		err = distroHandler.RegenerateBootArtifacts(ctx, imageChroot)
 		if err != nil {
 			return err
 		}

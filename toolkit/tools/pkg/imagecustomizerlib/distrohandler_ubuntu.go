@@ -240,7 +240,11 @@ func (d *ubuntuDistroHandler) WriteGrub2ConfigFile(grub2Config string,
 	return writeGrub2ConfigFile(grub2Config, imageChroot, installutils.DebianGrubCfgFile)
 }
 
-func (d *ubuntuDistroHandler) RegenerateBoot(ctx context.Context, imageChroot *safechroot.Chroot) error {
+func (d *ubuntuDistroHandler) CleanBootArtifacts(ctx context.Context, imageChroot *safechroot.Chroot) error {
+	return nil
+}
+
+func (d *ubuntuDistroHandler) RegenerateBootArtifacts(ctx context.Context, imageChroot *safechroot.Chroot) error {
 	return d.RegenerateInitramfs(ctx, imageChroot)
 }
 

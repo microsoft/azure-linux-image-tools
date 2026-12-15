@@ -262,7 +262,11 @@ func (d *azureLinux4DistroHandler) WriteGrub2ConfigFile(grub2Config string,
 	return writeGrub2ConfigFile(grub2Config, imageChroot, installutils.FedoraGrubCfgFile)
 }
 
-func (d *azureLinux4DistroHandler) RegenerateBoot(ctx context.Context, imageChroot *safechroot.Chroot) error {
+func (d *azureLinux4DistroHandler) CleanBootArtifacts(ctx context.Context, imageChroot *safechroot.Chroot) error {
+	return fedoraCleanBootDirectory(ctx, imageChroot)
+}
+
+func (d *azureLinux4DistroHandler) RegenerateBootArtifacts(ctx context.Context, imageChroot *safechroot.Chroot) error {
 	return fedoraRegenerateBoot(ctx, imageChroot)
 }
 

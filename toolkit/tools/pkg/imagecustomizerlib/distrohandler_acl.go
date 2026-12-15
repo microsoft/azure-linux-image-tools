@@ -305,7 +305,11 @@ func (d *aclDistroHandler) WriteGrub2ConfigFile(grub2Config string, imageChroot 
 	return fs.ErrNotExist
 }
 
-func (d *aclDistroHandler) RegenerateBoot(ctx context.Context, imageChroot *safechroot.Chroot) error {
+func (d *aclDistroHandler) CleanBootArtifacts(ctx context.Context, imageChroot *safechroot.Chroot) error {
+	return nil
+}
+
+func (d *aclDistroHandler) RegenerateBootArtifacts(ctx context.Context, imageChroot *safechroot.Chroot) error {
 	return d.RegenerateInitramfs(ctx, imageChroot)
 }
 

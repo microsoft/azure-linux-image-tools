@@ -24,6 +24,7 @@ import (
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/spdxmanifest"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/targetos"
 	"github.com/sirupsen/logrus"
+	"go.opentelemetry.io/otel"
 )
 
 // fedoraDistroHandler implements distroHandler for Fedora
@@ -284,25 +285,24 @@ func (d *fedoraDistroHandler) WriteGrub2ConfigFile(grub2Config string,
 	return writeGrub2ConfigFile(grub2Config, imageChroot, installutils.FedoraGrubCfgFile)
 }
 
-func (d *fedoraDistroHandler) RegenerateBoot(ctx context.Context, imageChroot *safechroot.Chroot) error {
+func (d *fedoraDistroHandler) CleanBootArtifacts(ctx context.Context, imageChroot *safechroot.Chroot) error {
+	return fedoraCleanBootDirectory(ctx, imageChroot)
+}
+
+func (d *fedoraDistroHandler) RegenerateBootArtifacts(ctx context.Context, imageChroot *safechroot.Chroot) error {
 	return fedoraRegenerateBoot(ctx, imageChroot)
 }
 
 func fedoraRegenerateBoot(ctx context.Context, imageChroot *safechroot.Chroot) error {
 	logger.Log.Infof("Regenerating boot artifacts")
 
-	ctx, span := startRegenerateInitramfsSpan(ctx)
+	ctx, span := otel.GetTracerProvider().Tracer(OtelTracerName).Start(ctx, "regen_boot_artifacts")
 	defer span.End()
-
-	err := fedoraCleanBootDirectory(imageChroot)
-	if err != nil {
-		return fmt.Errorf("failed to clean /boot directory:\n%w", err)
-	}
 
 	// Installs all the kernels in the /usr/lib/modules directory into the /boot partition.
 	// Note: kernel-install is called as a post installation script of the kernel RPM package.
 	// Note: kernel-install calls dracut as part of the installation of a kernel.
-	err = shell.NewExecBuilder("kernel-install", "--verbose", "add-all").
+	err := shell.NewExecBuilder("kernel-install", "--verbose", "add-all").
 		LogLevel(logrus.DebugLevel, logrus.DebugLevel).
 		ErrorStderrLines(1).
 		Chroot(imageChroot.ChrootDir()).
@@ -319,7 +319,12 @@ func fedoraRegenerateBoot(ctx context.Context, imageChroot *safechroot.Chroot) e
 // added or removed since that affects if the files live in the root of the partition or under a /boot directory on the
 // rootfs partition. For example, the BLS config files need to the linux and initrd paths prefixed with "/boot" when the
 // files live on the rootfs partition.
-func fedoraCleanBootDirectory(imageChroot *safechroot.Chroot) error {
+func fedoraCleanBootDirectory(ctx context.Context, imageChroot *safechroot.Chroot) error {
+	logger.Log.Infof("Cleaning boot artifacts")
+
+	ctx, span := otel.GetTracerProvider().Tracer(OtelTracerName).Start(ctx, "clean_boot_artifacts")
+	defer span.End()
+
 	bootDirectoryRemoveGlobs := []string{"/boot/vmlinuz-*", "/boot/System.map-*", "/boot/config-*",
 		"/boot/zImage.stub-*", "/boot/dtb-*", "/boot/symvers-*.*", "/boot/initramfs-*.img", "/boot/.vmlinuz-*.hmac",
 		"/boot/loader/entries/*.conf"}
