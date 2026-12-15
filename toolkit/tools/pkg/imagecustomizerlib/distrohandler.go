@@ -125,6 +125,10 @@ type DistroHandler interface {
 	// WriteGrub2ConfigFile writes the grub.cfg content to the distro-appropriate path in the chroot.
 	WriteGrub2ConfigFile(grub2Config string, imageChroot safechroot.ChrootInterface) error
 
+	// RegenerateBoot regenerates the boot artifacts (e.g. BLS entries, initramfs/initrd, etc.) using the
+	// distro-appropriate tool. This should be a superset of RegenerateInitramfs.
+	RegenerateBoot(ctx context.Context, imageChroot *safechroot.Chroot) error
+
 	// RegenerateInitramfs regenerates the initramfs/initrd using the distro-appropriate tool.
 	RegenerateInitramfs(ctx context.Context, imageChroot *safechroot.Chroot) error
 

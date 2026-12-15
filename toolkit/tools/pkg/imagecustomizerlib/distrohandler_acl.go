@@ -305,6 +305,10 @@ func (d *aclDistroHandler) WriteGrub2ConfigFile(grub2Config string, imageChroot 
 	return fs.ErrNotExist
 }
 
+func (d *aclDistroHandler) RegenerateBoot(ctx context.Context, imageChroot *safechroot.Chroot) error {
+	return d.RegenerateInitramfs(ctx, imageChroot)
+}
+
 func (d *aclDistroHandler) RegenerateInitramfs(ctx context.Context, imageChroot *safechroot.Chroot) error {
 	logger.Log.Infof("Regenerating initramfs for ACL")
 

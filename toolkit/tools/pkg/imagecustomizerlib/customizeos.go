@@ -200,7 +200,12 @@ func doOsCustomizations(ctx context.Context, rc *ResolvedConfig, osImageConnecti
 		return err
 	}
 
-	if partitionsCustomized || overlayUpdated || verityUpdated || packagesInvalidatedInitramfs {
+	if partitionsCustomized {
+		err = distroHandler.RegenerateBoot(ctx, imageChroot)
+		if err != nil {
+			return err
+		}
+	} else if overlayUpdated || verityUpdated || packagesInvalidatedInitramfs {
 		err = distroHandler.RegenerateInitramfs(ctx, imageChroot)
 		if err != nil {
 			return err
