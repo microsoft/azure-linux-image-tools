@@ -25,8 +25,10 @@ func TestMountFlagsUnmarshalJSONSymfollow(t *testing.T) {
 		{"symfollow,nosymfollow", MountFlags(unix.MS_NOSYMFOLLOW)},
 	} {
 		t.Run(test.options, func(t *testing.T) {
+			data, err := json.Marshal(test.options)
+			require.NoError(t, err)
 			var flags MountFlags
-			err := json.Unmarshal([]byte(`"`+test.options+`"`), &flags)
+			err = json.Unmarshal(data, &flags)
 			require.NoError(t, err)
 			assert.Equal(t, test.expected, flags)
 		})
@@ -35,8 +37,9 @@ func TestMountFlagsUnmarshalJSONSymfollow(t *testing.T) {
 
 func TestReadFstabFileNosymfollow(t *testing.T) {
 	const options = "defaults,umask=0077,noexec,nodev,nosuid,nosymfollow"
+	const input = "UUID=C2C0-EECB /boot/efi vfat " + options + " 0 0\n"
 	path := filepath.Join(t.TempDir(), "fstab")
-	err := os.WriteFile(path, []byte("UUID=C2C0-EECB /boot/efi vfat "+options+" 0 0\n"), 0o600)
+	err := os.WriteFile(path, []byte(input), 0o600)
 	require.NoError(t, err)
 
 	entries, err := ReadFstabFile(path)
@@ -50,5 +53,5 @@ func TestReadFstabFileNosymfollow(t *testing.T) {
 	require.NoError(t, WriteFstabFile(entries, outputPath))
 	output, err := os.ReadFile(outputPath)
 	require.NoError(t, err)
-	assert.Equal(t, "UUID=C2C0-EECB /boot/efi vfat "+options+" 0 0\n", string(output))
+	assert.Equal(t, input, string(output))
 }
