@@ -6,11 +6,11 @@ package imagecustomizerlib
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
 
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/cosiapi"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/imagecustomizerapi"
@@ -325,23 +325,26 @@ func fedoraCleanBootDirectory(ctx context.Context, imageChroot *safechroot.Chroo
 	ctx, span := otel.GetTracerProvider().Tracer(OtelTracerName).Start(ctx, "clean_boot_artifacts")
 	defer span.End()
 
-	bootDirectoryRemoveGlobs := []string{"/boot/vmlinuz-*", "/boot/System.map-*", "/boot/config-*",
-		"/boot/zImage.stub-*", "/boot/dtb-*", "/boot/symvers-*.*", "/boot/initramfs-*.img", "/boot/.vmlinuz-*.hmac",
-		"/boot/loader/entries/*.conf"}
+	bootDirectoryRemoveGlobs := []string{"boot/vmlinuz-*", "boot/System.map-*", "boot/config-*",
+		"boot/zImage.stub-*", "boot/dtb-*", "boot/symvers-*.*", "boot/initramfs-*.img", "boot/.vmlinuz-*.hmac",
+		"boot/loader/entries/*.conf"}
 
-	if strings.ContainsAny(imageChroot.RootDir(), "*?[\\") {
-		return fmt.Errorf("chroot path contains glob characters (%s)", imageChroot.RootDir())
+	root, err := os.OpenRoot(imageChroot.RootDir())
+	if err != nil {
+		return err
 	}
+	defer root.Close()
 
 	for _, pattern := range bootDirectoryRemoveGlobs {
-		matches, err := filepath.Glob(filepath.Join(imageChroot.RootDir(), pattern))
+		matches, err := fs.Glob(root.FS(), pattern)
 		if err != nil {
 			return err
 		}
 
 		for _, match := range matches {
-			logger.Log.Debugf("Removing file: %s", strings.TrimPrefix(match, imageChroot.RootDir()))
-			err = os.RemoveAll(match)
+			logger.Log.Debugf("Removing file: %s", match)
+
+			err = root.RemoveAll(match)
 			if err != nil {
 				return err
 			}
