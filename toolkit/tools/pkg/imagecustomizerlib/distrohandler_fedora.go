@@ -305,6 +305,7 @@ func fedoraRegenerateBoot(ctx context.Context, imageChroot *safechroot.Chroot) e
 	err := shell.NewExecBuilder("kernel-install", "--verbose", "add-all").
 		LogLevel(logrus.DebugLevel, logrus.DebugLevel).
 		ErrorStderrLines(1).
+		EnvironmentVariables(append(os.Environ(), "GRUB_DISABLE_OS_PROBER=true")).
 		Chroot(imageChroot.ChrootDir()).
 		Execute()
 	if err != nil {
