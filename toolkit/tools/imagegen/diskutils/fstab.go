@@ -98,6 +98,12 @@ func (f *MountFlags) UnmarshalJSON(b []byte) (err error) {
 		case "nosuid":
 			value |= unix.MS_NOSUID
 
+		case "nosymfollow":
+			value |= unix.MS_NOSYMFOLLOW
+
+		case "symfollow":
+			value &= ^MountFlags(unix.MS_NOSYMFOLLOW)
+
 		case "remount":
 			value |= unix.MS_REMOUNT
 
