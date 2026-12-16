@@ -6,5 +6,10 @@ storage:
     partitions:
     - ref:
         idType: part-label
+        id: EFI System Partition
+      size: 200M
+
+    - ref:
+        idType: part-label
         id: rootfs
       size: 50G

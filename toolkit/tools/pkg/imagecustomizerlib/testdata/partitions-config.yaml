@@ -5,6 +5,7 @@ storage:
     partitions:
     - id: esp
       type: esp
+      label: EFI System Partition
       start: 1M
       end: 33M
 

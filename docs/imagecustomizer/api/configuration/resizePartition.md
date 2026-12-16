@@ -44,6 +44,11 @@ The minimum amount of free space the partition's filesystem should have.
 If the filesystem already has sufficient free space, no changes are made.
 Otherwise, the partition is expanded.
 
+Note: This API is best-effort only. It doesn't try to account for any additional
+filesystem overhead added by increasing the size of the filesystem. Changes to
+FAT filesystems will be particularly inaccurate if the format (FAT12, FAT16,
+FAT32) is changed to account for the new filesystem size.
+
 Supported format: `<NUM>(K|M|G|T)`: A size in KiB (`K`), MiB (`M`), GiB (`G`),
 or TiB (`T`). Must be a multiple of 1 MiB.
 
