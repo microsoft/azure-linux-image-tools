@@ -28,7 +28,7 @@ require (
 	golang.org/x/sys v0.51.0
 	gonum.org/v1/gonum v0.17.0
 	gopkg.in/ini.v1 v1.68.0
-	oras.land/oras-go/v2 v2.7.0
+	oras.land/oras-go/v2 v2.7.1
 )
 
 require (
