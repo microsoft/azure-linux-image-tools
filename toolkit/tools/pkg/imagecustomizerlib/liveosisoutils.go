@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/safeloopback"
 	"github.com/microsoft/azure-linux-image-tools/toolkit/tools/internal/safemount"
@@ -15,41 +14,16 @@ import (
 )
 
 const (
-	osEspDir            = "/boot/efi"
-	espBootloaderDir    = "EFI/BOOT"
-	isoBootloaderDir    = "/efi/boot"
-	ukiEfiStubDir       = "/usr/lib/systemd/boot/efi"
-	blsLoaderEntriesDir = "loader/entries"
-
-	bootx64Binary  = "bootx64.efi"
-	bootAA64Binary = "bootaa64.efi"
-
-	grubx64Binary  = "grubx64.efi"
-	grubAA64Binary = "grubaa64.efi"
-
-	grubx64NoPrefixBinary  = "grubx64-noprefix.efi"
-	grubAA64NoPrefixBinary = "grubaa64-noprefix.efi"
-
-	ukiEfiStubx64Binary  = "linuxx64.efi.stub"
-	ukiEfiStubAA64Binary = "linuxaa64.efi.stub"
-
-	ukiAddonStubx64Binary  = "addonx64.efi.stub"
-	ukiAddonStubAA64Binary = "addonaa64.efi.stub"
-
-	grubCfgDir     = "/boot/grub2"
+	isoGrubCfgDir  = "/boot/grub2"
 	isoGrubCfg     = "grub.cfg"
-	isoGrubCfgPath = grubCfgDir + "/" + isoGrubCfg
+	isoGrubCfgPath = isoGrubCfgDir + "/" + isoGrubCfg
 
 	pxeGrubCfg = "grub-pxe.cfg"
 
-	initrdImage = "initrd.img"
+	isoInitrdImage = "initrd.img"
 
-	// In vhd(x)/qcow/iso images, the kernel is named 'vmlinuz-<version>'.
-	vmLinuzPrefix    = "vmlinuz-"
-	initramfsPrefix  = "initramfs-"  // AZL3, Fedora, etc.
-	initrdPrefix     = "initrd.img-" // AZL2, Ubuntu, etc.
 	isoKernelDir     = "/boot"
-	isoInitrdPath    = "/boot/" + initrdImage
+	isoInitrdPath    = "/boot/" + isoInitrdImage
 	isoBootImagePath = "/boot/grub2/efiboot.img"
 
 	// Minimum dracut version required to enable PXE booting.
@@ -71,51 +45,6 @@ const (
 	LiveOsSelinuxPolicyDistroName        = "azl"
 	LiveOsSelinuxPolicyMinDistroVersion  = 3
 )
-
-type BootFilesArchConfig struct {
-	osEspPath                 string
-	espBootBinaryPath         string
-	espGrubBinaryPath         string
-	espGrubNoPrefixBinaryPath string
-	isoBootBinaryPath         string
-	isoGrubBinaryPath         string
-	ukiEfiStubBinaryPath      string
-	ukiAddonStubBinaryPath    string
-}
-
-var bootloaderFilesConfigAzureLinux = map[string]BootFilesArchConfig{
-	"amd64": {
-		osEspPath:                 osEspDir,
-		espBootBinaryPath:         espBootloaderDir + "/" + bootx64Binary,
-		espGrubBinaryPath:         espBootloaderDir + "/" + grubx64Binary,
-		espGrubNoPrefixBinaryPath: espBootloaderDir + "/" + grubx64NoPrefixBinary,
-		isoBootBinaryPath:         isoBootloaderDir + "/" + bootx64Binary,
-		isoGrubBinaryPath:         isoBootloaderDir + "/" + grubx64Binary,
-		ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubx64Binary,
-		ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubx64Binary,
-	},
-	"arm64": {
-		osEspPath:                 osEspDir,
-		espBootBinaryPath:         espBootloaderDir + "/" + bootAA64Binary,
-		espGrubBinaryPath:         espBootloaderDir + "/" + grubAA64Binary,
-		espGrubNoPrefixBinaryPath: espBootloaderDir + "/" + grubAA64NoPrefixBinary,
-		isoBootBinaryPath:         isoBootloaderDir + "/" + bootAA64Binary,
-		isoGrubBinaryPath:         isoBootloaderDir + "/" + grubAA64Binary,
-		ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubAA64Binary,
-		ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubAA64Binary,
-	},
-}
-
-// bootArchConfigFromMap looks up the current runtime architecture in the provided per-arch boot files config map.
-func bootArchConfigFromMap(configByArch map[string]BootFilesArchConfig) (BootFilesArchConfig, error) {
-	arch := runtime.GOARCH
-	switch arch {
-	case "amd64", "arm64":
-		return configByArch[arch], nil
-	default:
-		return BootFilesArchConfig{}, fmt.Errorf("unsupported architecture: %s", arch)
-	}
-}
 
 // verifies that the dracut package supports PXE booting for LiveOS images.
 func verifyDracutPXESupport(dracutVersionInfo *PackageVersionInformation) error {

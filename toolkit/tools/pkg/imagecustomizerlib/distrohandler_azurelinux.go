@@ -38,6 +38,9 @@ const (
 
 	purlNamespaceAzureLinux = string(targetos.AzureLinux)
 	rpmDatabasePathAzl3     = "/var/lib/rpm/rpmdb.sqlite"
+
+	grubx64NoPrefixBinaryAzl3  = "grubx64-noprefix.efi"
+	grubAA64NoPrefixBinaryAzl3 = "grubaa64-noprefix.efi"
 )
 
 var (
@@ -52,6 +55,29 @@ var (
 		"/usr/lib/sysimage/tdnf",
 		"/var/cache/tdnf",
 		"/var/cache/dnf",
+	}
+
+	bootloaderFilesConfigAzureLinux = map[string]BootFilesArchConfig{
+		"amd64": {
+			osEspPath:                 osEspDir,
+			espBootBinaryPath:         espBootloaderDir + "/" + bootx64Binary,
+			espGrubBinaryPath:         espBootloaderDir + "/" + grubx64Binary,
+			espGrubNoPrefixBinaryPath: espBootloaderDir + "/" + grubx64NoPrefixBinaryAzl3,
+			isoBootBinaryPath:         isoBootloaderDir + "/" + bootx64Binary,
+			isoGrubBinaryPath:         isoBootloaderDir + "/" + grubx64Binary,
+			ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubx64Binary,
+			ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubx64Binary,
+		},
+		"arm64": {
+			osEspPath:                 osEspDir,
+			espBootBinaryPath:         espBootloaderDir + "/" + bootAA64Binary,
+			espGrubBinaryPath:         espBootloaderDir + "/" + grubAA64Binary,
+			espGrubNoPrefixBinaryPath: espBootloaderDir + "/" + grubAA64NoPrefixBinaryAzl3,
+			isoBootBinaryPath:         isoBootloaderDir + "/" + bootAA64Binary,
+			isoGrubBinaryPath:         isoBootloaderDir + "/" + grubAA64Binary,
+			ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubAA64Binary,
+			ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubAA64Binary,
+		},
 	}
 )
 

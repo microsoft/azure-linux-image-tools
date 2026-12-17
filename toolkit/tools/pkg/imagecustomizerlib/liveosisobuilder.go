@@ -303,7 +303,7 @@ func createLiveOSFromRawHelper(ctx context.Context, buildDir string, inputArtifa
 
 	switch liveosConfig.initramfsType {
 	case imagecustomizerapi.InitramfsImageTypeFullOS:
-		outputInitrdPath := filepath.Join(artifactsStore.files.artifactsDir, initrdImage)
+		outputInitrdPath := filepath.Join(artifactsStore.files.artifactsDir, isoInitrdImage)
 		// Generate the initrd image
 		err = createFullOSInitrdImage(writeableRootfsDir, liveosConfig.kdumpBootFiles,
 			artifactsStore.files.kdumpBootFiles, outputInitrdPath)

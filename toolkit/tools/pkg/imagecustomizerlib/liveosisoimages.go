@@ -504,7 +504,7 @@ func writeGrubPrefixRedirector(rootDir, grubPrefixDir, searchVolumeId string) er
 	if searchVolumeId != "" {
 		redirector = fmt.Sprintf("search --label %s --set root\n", searchVolumeId)
 	}
-	redirector += fmt.Sprintf("set prefix=($root)%s\nconfigfile ($root)%s\n", grubCfgDir, isoGrubCfgPath)
+	redirector += fmt.Sprintf("set prefix=($root)%s\nconfigfile ($root)%s\n", isoGrubCfgDir, isoGrubCfgPath)
 
 	targetPath := filepath.Join(rootDir, grubPrefixDir, isoGrubCfg)
 	err := os.MkdirAll(filepath.Dir(targetPath), os.ModePerm)

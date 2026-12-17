@@ -468,7 +468,7 @@ func readLiveOSKernelEntryContent(t *testing.T, artifactsPath string, baseImageI
 		return builder.String(), "options"
 	}
 
-	grubCfgContents, err := file.Read(filepath.Join(artifactsPath, grubCfgDir, isoGrubCfg))
+	grubCfgContents, err := file.Read(filepath.Join(artifactsPath, isoGrubCfgDir, isoGrubCfg))
 	assert.NoError(t, err, "read grub.cfg file")
 	return grubCfgContents, "linux"
 }
