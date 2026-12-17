@@ -173,25 +173,28 @@ func copyRpms(sourceDir string, targetDir string, excludePrefixes []string) erro
 	return nil
 }
 
-func TestCustomizeImagePackagesAddOfflineLocalRepoWithGpgKey(t *testing.T) {
-	testCustomizeImagePackagesAddOfflineLocalRepoHelper(t, "TestCustomizeImagePackagesAddOfflineLocalRepoWithGpgKey",
-		true)
-}
-
-func TestCustomizeImagePackagesAddOfflineLocalRepoNoGpgKey(t *testing.T) {
-	testCustomizeImagePackagesAddOfflineLocalRepoHelper(t, "TestCustomizeImagePackagesAddOfflineLocalRepoNoGpgKey",
-		false)
-}
-
-func testCustomizeImagePackagesAddOfflineLocalRepoHelper(t *testing.T, testName string, withGpgKey bool) {
-	testTmpDir := filepath.Join(tmpDir, testName)
-	defer os.RemoveAll(testTmpDir)
-
-	baseImage, baseImageInfo := checkSkipForCustomizeDefaultAzureLinuxImage(t)
-
-	if baseImageInfo.Version == baseImageVersionAzl4 && withGpgKey {
-		t.Skip("Azure Linux 4.0 currently ships with unsigned RPMs, cannot test with GPG key")
+func TestCustomizeImagePackagesAddOfflineLocalRepo(t *testing.T) {
+	for _, baseImageInfo := range baseImageAzureLinux3Plus {
+		for _, withGpgKey := range []bool{false, true} {
+			name := baseImageInfo.Name
+			if withGpgKey {
+				name += "WithGpgKey"
+			} else {
+				name += "NoGpgKey"
+			}
+			t.Run(name, func(t *testing.T) {
+				testCustomizeImagePackagesAddOfflineLocalRepo(t, withGpgKey, baseImageInfo)
+			})
+		}
 	}
+}
+
+func testCustomizeImagePackagesAddOfflineLocalRepo(t *testing.T, withGpgKey bool, baseImageInfo testBaseImageInfo) {
+	baseImage := checkSkipForCustomizeImage(t, baseImageInfo)
+
+	testTmpDir := filepath.Join(tmpDir, fmt.Sprintf("TestCustomizeImagePackagesAddOfflineLocalRepo_%s_%v",
+		baseImageInfo.Name, withGpgKey))
+	defer os.RemoveAll(testTmpDir)
 
 	downloadedRpmsRepoFile := testutils.GetDownloadedRpmsRepoFile(t, testutilsDir, baseImageInfo.Distro,
 		baseImageInfo.Version, withGpgKey)
