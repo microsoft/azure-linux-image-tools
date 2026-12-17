@@ -1,4 +1,4 @@
 os:
   packages:
     install:
-    - oras
+    - kubectl
