@@ -132,16 +132,14 @@ func createPXEArtifacts(buildDir string, outputFormat imagecustomizerapi.ImageFo
 	if err != nil {
 		return err
 	}
-	isoBootloaderDir := filepath.Dir(bootFilesConfig.isoBootBinaryPath)
-	bootloaderSrcDir := filepath.Join(outputPXEArtifactsDir, isoBootloaderDir)
-	bootloaderFiles := []string{bootFilesConfig.bootBinary, bootFilesConfig.grubBinary}
 
+	bootloaderFiles := []string{bootFilesConfig.isoBootBinaryPath, bootFilesConfig.isoGrubBinaryPath}
 	for _, bootloaderFile := range bootloaderFiles {
-		sourcePath := filepath.Join(bootloaderSrcDir, bootloaderFile)
+		sourcePath := filepath.Join(outputPXEArtifactsDir, bootloaderFile)
 		// The PXE TFTP root uses the conventional lowercase boot loader names (bootx64.efi, grubx64.efi) documented in
 		// the PXE layout. Some distros name the ESP shim in uppercase (Fedora and Azure Linux 4 ship BOOTX64.EFI), so
 		// normalize the name at the PXE root.
-		targetPath := filepath.Join(outputPXEArtifactsDir, strings.ToLower(bootloaderFile))
+		targetPath := filepath.Join(outputPXEArtifactsDir, strings.ToLower(filepath.Base(bootloaderFile)))
 		err = file.Move(sourcePath, targetPath)
 		if err != nil {
 			return fmt.Errorf("failed to move boot loader file from (%s) to (%s) while generating the PXE artifacts folder:\n%w", sourcePath, targetPath, err)

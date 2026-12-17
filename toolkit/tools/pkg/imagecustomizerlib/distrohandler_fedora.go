@@ -42,7 +42,7 @@ const (
 	grubToolsPackageFedora     = "grub2-tools"
 	grubPcModulesPackageFedora = "grub2-pc-modules"
 
-	osEspGrubDirFedora = osEspDir + "/EFI/fedora"
+	espGrubDirFedora = "/EFI/fedora"
 
 	purlNamespaceFedora   = string(targetos.Fedora)
 	rpmDatabasePathFedora = "/usr/lib/sysimage/rpm/rpmdb.sqlite"
@@ -53,45 +53,32 @@ var (
 	//
 	// It matches the Azure Linux 3.0 config (bootloaderFilesConfigAzl3) except that
 	//
-	// 1. grubNoPrefixBinary and osEspGrubNoPrefixBinaryPath are left empty. This is because Fedora does not ship a
-	// grub-noprefix binary.
+	// 1. espGrubNoPrefixBinaryPath is left empty. This is because Fedora does not ship a grub-noprefix binary.
 	//
-	// 2. osEspGrubBinaryPath is configured under Fedora's grub EFI vendor directory. The grub package installs its
+	// 2. espGrubBinaryPath is configured under Fedora's grub EFI vendor directory. The grub package installs its
 	// (package-owned) grub EFI binary here, while the /EFI/BOOT copy is an unowned removable-media fallback duplicate.
 	// LiveOS grub detection keys off the vendor copy so that a removed grub package is correctly reported as a missing
 	// grub binary.
 	bootloaderFilesConfigFedora = map[string]BootFilesArchConfig{
 		"amd64": {
-			bootBinary:                  bootx64BinaryFedora,
-			grubBinary:                  grubx64Binary,
-			grubNoPrefixBinary:          "",
-			espBootBinaryPath:           espBootloaderDir + "/" + bootx64BinaryFedora,
-			espGrubBinaryPath:           espBootloaderDir + "/" + grubx64Binary,
-			osEspBootBinaryPath:         osEspBootloaderDir + "/" + bootx64BinaryFedora,
-			osEspGrubBinaryPath:         osEspGrubDirFedora + "/" + grubx64Binary,
-			osEspGrubNoPrefixBinaryPath: "",
-			isoBootBinaryPath:           isoBootloaderDir + "/" + bootx64BinaryFedora,
-			isoGrubBinaryPath:           isoBootloaderDir + "/" + grubx64Binary,
-			ukiEfiStubBinary:            ukiEfiStubx64Binary,
-			ukiEfiStubBinaryPath:        ukiEfiStubDir + "/" + ukiEfiStubx64Binary,
-			ukiAddonStubBinary:          ukiAddonStubx64Binary,
-			ukiAddonStubBinaryPath:      ukiEfiStubDir + "/" + ukiAddonStubx64Binary,
+			osEspPath:                 osEspDir,
+			espBootBinaryPath:         espBootloaderDir + "/" + bootx64BinaryFedora,
+			espGrubBinaryPath:         espGrubDirFedora + "/" + grubx64Binary,
+			espGrubNoPrefixBinaryPath: "",
+			isoBootBinaryPath:         isoBootloaderDir + "/" + bootx64BinaryFedora,
+			isoGrubBinaryPath:         isoBootloaderDir + "/" + grubx64Binary,
+			ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubx64Binary,
+			ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubx64Binary,
 		},
 		"arm64": {
-			bootBinary:                  bootAA64BinaryFedora,
-			grubBinary:                  grubAA64Binary,
-			grubNoPrefixBinary:          "",
-			espBootBinaryPath:           espBootloaderDir + "/" + bootAA64BinaryFedora,
-			espGrubBinaryPath:           espBootloaderDir + "/" + grubAA64Binary,
-			osEspBootBinaryPath:         osEspBootloaderDir + "/" + bootAA64BinaryFedora,
-			osEspGrubBinaryPath:         osEspGrubDirFedora + "/" + grubAA64Binary,
-			osEspGrubNoPrefixBinaryPath: "",
-			isoBootBinaryPath:           isoBootloaderDir + "/" + bootAA64BinaryFedora,
-			isoGrubBinaryPath:           isoBootloaderDir + "/" + grubAA64Binary,
-			ukiEfiStubBinary:            ukiEfiStubAA64Binary,
-			ukiEfiStubBinaryPath:        ukiEfiStubDir + "/" + ukiEfiStubAA64Binary,
-			ukiAddonStubBinary:          ukiAddonStubAA64Binary,
-			ukiAddonStubBinaryPath:      ukiEfiStubDir + "/" + ukiAddonStubAA64Binary,
+			osEspPath:                 osEspDir,
+			espBootBinaryPath:         espBootloaderDir + "/" + bootAA64BinaryFedora,
+			espGrubBinaryPath:         espGrubDirFedora + "/" + grubAA64Binary,
+			espGrubNoPrefixBinaryPath: "",
+			isoBootBinaryPath:         isoBootloaderDir + "/" + bootAA64BinaryFedora,
+			isoGrubBinaryPath:         isoBootloaderDir + "/" + grubAA64Binary,
+			ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubAA64Binary,
+			ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubAA64Binary,
 		},
 	}
 

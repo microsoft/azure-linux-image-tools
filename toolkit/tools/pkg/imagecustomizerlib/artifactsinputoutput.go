@@ -207,14 +207,16 @@ func outputArtifacts(ctx context.Context, items []imagecustomizerapi.OutputArtif
 			return fmt.Errorf("failed to create shim subdirectory:\n%w", err)
 		}
 
+		bootBinaryName := filepath.Base(bootConfig.espBootBinaryPath)
+
 		srcPath := filepath.Join(systemBootPartitionTmpDir, bootConfig.espBootBinaryPath)
-		destPath := filepath.Join(shimOutputSubdir, bootConfig.bootBinary)
+		destPath := filepath.Join(shimOutputSubdir, bootBinaryName)
 		err := file.Copy(srcPath, destPath)
 		if err != nil {
 			return fmt.Errorf("%w (source='%s', destination='%s'):\n%w", ErrArtifactBinaryCopy, srcPath, destPath, err)
 		}
 
-		source := "./" + string(imagecustomizerapi.OutputArtifactsItemShim) + "/" + bootConfig.bootBinary
+		source := "./" + string(imagecustomizerapi.OutputArtifactsItemShim) + "/" + bootBinaryName
 
 		outputArtifactsMetadata = append(outputArtifactsMetadata, imagecustomizerapi.InjectArtifactMetadata{
 			Partition:   espInjectFilePartition,
@@ -222,7 +224,7 @@ func outputArtifacts(ctx context.Context, items []imagecustomizerapi.OutputArtif
 			Destination: filepath.Join("/", bootConfig.espBootBinaryPath),
 			Type:        imagecustomizerapi.OutputArtifactsItemShim,
 		})
-		logger.Log.Debugf("Added shim file to metadata: %s", bootConfig.bootBinary)
+		logger.Log.Debugf("Added shim file to metadata: %s", bootBinaryName)
 	}
 
 	// Output bootloader (e.g. GRUBX64.efi)
@@ -233,14 +235,16 @@ func outputArtifacts(ctx context.Context, items []imagecustomizerapi.OutputArtif
 			return fmt.Errorf("failed to create bootloader subdirectory:\n%w", err)
 		}
 
+		grubBinaryName := filepath.Base(bootConfig.espGrubBinaryPath)
+
 		srcPath := filepath.Join(systemBootPartitionTmpDir, bootConfig.espGrubBinaryPath)
-		destPath := filepath.Join(bootloaderOutputSubdir, bootConfig.grubBinary)
+		destPath := filepath.Join(bootloaderOutputSubdir, grubBinaryName)
 		err := file.Copy(srcPath, destPath)
 		if err != nil {
 			return fmt.Errorf("%w (source='%s', destination='%s'):\n%w", ErrArtifactBinaryCopy, srcPath, destPath, err)
 		}
 
-		source := "./" + string(imagecustomizerapi.OutputArtifactsItemBootloader) + "/" + bootConfig.grubBinary
+		source := "./" + string(imagecustomizerapi.OutputArtifactsItemBootloader) + "/" + grubBinaryName
 
 		outputArtifactsMetadata = append(outputArtifactsMetadata, imagecustomizerapi.InjectArtifactMetadata{
 			Partition:   espInjectFilePartition,
@@ -248,7 +252,7 @@ func outputArtifacts(ctx context.Context, items []imagecustomizerapi.OutputArtif
 			Destination: filepath.Join("/", bootConfig.espGrubBinaryPath),
 			Type:        imagecustomizerapi.OutputArtifactsItemBootloader,
 		})
-		logger.Log.Debugf("Added bootloader file to metadata: %s", bootConfig.grubBinary)
+		logger.Log.Debugf("Added bootloader file to metadata: %s", grubBinaryName)
 	}
 
 	// Output verity hash

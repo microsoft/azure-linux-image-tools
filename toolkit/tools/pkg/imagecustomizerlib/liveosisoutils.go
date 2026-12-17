@@ -17,7 +17,6 @@ import (
 const (
 	osEspDir            = "/boot/efi"
 	espBootloaderDir    = "EFI/BOOT"
-	osEspBootloaderDir  = osEspDir + "/" + espBootloaderDir
 	isoBootloaderDir    = "/efi/boot"
 	ukiEfiStubDir       = "/usr/lib/systemd/boot/efi"
 	blsLoaderEntriesDir = "loader/entries"
@@ -74,54 +73,36 @@ const (
 )
 
 type BootFilesArchConfig struct {
-	bootBinary                  string
-	grubBinary                  string
-	grubNoPrefixBinary          string
-	espBootBinaryPath           string
-	espGrubBinaryPath           string
-	osEspBootBinaryPath         string
-	osEspGrubBinaryPath         string
-	osEspGrubNoPrefixBinaryPath string
-	isoBootBinaryPath           string
-	isoGrubBinaryPath           string
-	ukiEfiStubBinary            string
-	ukiEfiStubBinaryPath        string
-	ukiAddonStubBinary          string
-	ukiAddonStubBinaryPath      string
+	osEspPath                 string
+	espBootBinaryPath         string
+	espGrubBinaryPath         string
+	espGrubNoPrefixBinaryPath string
+	isoBootBinaryPath         string
+	isoGrubBinaryPath         string
+	ukiEfiStubBinaryPath      string
+	ukiAddonStubBinaryPath    string
 }
 
 var bootloaderFilesConfigAzureLinux = map[string]BootFilesArchConfig{
 	"amd64": {
-		bootBinary:                  bootx64Binary,
-		grubBinary:                  grubx64Binary,
-		grubNoPrefixBinary:          grubx64NoPrefixBinary,
-		espBootBinaryPath:           espBootloaderDir + "/" + bootx64Binary,
-		espGrubBinaryPath:           espBootloaderDir + "/" + grubx64Binary,
-		osEspBootBinaryPath:         osEspBootloaderDir + "/" + bootx64Binary,
-		osEspGrubBinaryPath:         osEspBootloaderDir + "/" + grubx64Binary,
-		osEspGrubNoPrefixBinaryPath: osEspBootloaderDir + "/" + grubx64NoPrefixBinary,
-		isoBootBinaryPath:           isoBootloaderDir + "/" + bootx64Binary,
-		isoGrubBinaryPath:           isoBootloaderDir + "/" + grubx64Binary,
-		ukiEfiStubBinary:            ukiEfiStubx64Binary,
-		ukiEfiStubBinaryPath:        ukiEfiStubDir + "/" + ukiEfiStubx64Binary,
-		ukiAddonStubBinary:          ukiAddonStubx64Binary,
-		ukiAddonStubBinaryPath:      ukiEfiStubDir + "/" + ukiAddonStubx64Binary,
+		osEspPath:                 osEspDir,
+		espBootBinaryPath:         espBootloaderDir + "/" + bootx64Binary,
+		espGrubBinaryPath:         espBootloaderDir + "/" + grubx64Binary,
+		espGrubNoPrefixBinaryPath: espBootloaderDir + "/" + grubx64NoPrefixBinary,
+		isoBootBinaryPath:         isoBootloaderDir + "/" + bootx64Binary,
+		isoGrubBinaryPath:         isoBootloaderDir + "/" + grubx64Binary,
+		ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubx64Binary,
+		ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubx64Binary,
 	},
 	"arm64": {
-		bootBinary:                  bootAA64Binary,
-		grubBinary:                  grubAA64Binary,
-		grubNoPrefixBinary:          grubAA64NoPrefixBinary,
-		espBootBinaryPath:           espBootloaderDir + "/" + bootAA64Binary,
-		espGrubBinaryPath:           espBootloaderDir + "/" + grubAA64Binary,
-		osEspBootBinaryPath:         osEspBootloaderDir + "/" + bootAA64Binary,
-		osEspGrubBinaryPath:         osEspBootloaderDir + "/" + grubAA64Binary,
-		osEspGrubNoPrefixBinaryPath: osEspBootloaderDir + "/" + grubAA64NoPrefixBinary,
-		isoBootBinaryPath:           isoBootloaderDir + "/" + bootAA64Binary,
-		isoGrubBinaryPath:           isoBootloaderDir + "/" + grubAA64Binary,
-		ukiEfiStubBinary:            ukiEfiStubAA64Binary,
-		ukiEfiStubBinaryPath:        ukiEfiStubDir + "/" + ukiEfiStubAA64Binary,
-		ukiAddonStubBinary:          ukiAddonStubAA64Binary,
-		ukiAddonStubBinaryPath:      ukiEfiStubDir + "/" + ukiAddonStubAA64Binary,
+		osEspPath:                 osEspDir,
+		espBootBinaryPath:         espBootloaderDir + "/" + bootAA64Binary,
+		espGrubBinaryPath:         espBootloaderDir + "/" + grubAA64Binary,
+		espGrubNoPrefixBinaryPath: espBootloaderDir + "/" + grubAA64NoPrefixBinary,
+		isoBootBinaryPath:         isoBootloaderDir + "/" + bootAA64Binary,
+		isoGrubBinaryPath:         isoBootloaderDir + "/" + grubAA64Binary,
+		ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubAA64Binary,
+		ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubAA64Binary,
 	},
 }
 

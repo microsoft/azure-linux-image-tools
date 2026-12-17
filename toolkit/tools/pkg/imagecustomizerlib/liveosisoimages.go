@@ -760,7 +760,8 @@ func createWriteableImageFromArtifacts(buildDir string, inputArtifactsStore *Iso
 		if err != nil {
 			return err
 		}
-		vendorGrubPath := filepath.Join(imageChroot.RootDir(), bootFilesConfig.osEspGrubBinaryPath)
+		vendorGrubPath := filepath.Join(imageChroot.RootDir(), bootFilesConfig.osEspPath,
+			bootFilesConfig.espGrubBinaryPath)
 		if vendorGrubPath != targetGrubPath {
 			err = os.MkdirAll(filepath.Dir(vendorGrubPath), os.ModePerm)
 			if err != nil {

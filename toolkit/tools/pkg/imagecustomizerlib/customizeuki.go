@@ -431,8 +431,8 @@ func copyUkiFiles(buildDir string, kernelToInitramfs map[string]string, imageChr
 	}
 
 	filesToCopy := map[string]string{
-		efiStubSrc:   filepath.Join(buildDir, UkiBuildDir, bootConfig.ukiEfiStubBinary),
-		addonStubSrc: filepath.Join(buildDir, UkiBuildDir, bootConfig.ukiAddonStubBinary),
+		efiStubSrc:   filepath.Join(buildDir, UkiBuildDir, filepath.Base(bootConfig.ukiEfiStubBinaryPath)),
+		addonStubSrc: filepath.Join(buildDir, UkiBuildDir, filepath.Base(bootConfig.ukiAddonStubBinaryPath)),
 		osReleaseSrc: filepath.Join(buildDir, UkiBuildDir, "os-release"),
 	}
 
@@ -540,8 +540,8 @@ func createUki(ctx context.Context, buildDir string, ukiConfig *imagecustomizera
 	}
 	defer systemBootPartitionMount.Close()
 
-	stubPath := filepath.Join(buildDir, UkiBuildDir, bootConfig.ukiEfiStubBinary)
-	addonStubPath := filepath.Join(buildDir, UkiBuildDir, bootConfig.ukiAddonStubBinary)
+	stubPath := filepath.Join(buildDir, UkiBuildDir, filepath.Base(bootConfig.ukiEfiStubBinaryPath))
+	addonStubPath := filepath.Join(buildDir, UkiBuildDir, filepath.Base(bootConfig.ukiAddonStubBinaryPath))
 	osSubreleaseFullPath := filepath.Join(buildDir, UkiBuildDir, "os-release")
 	cmdlineFilePath := filepath.Join(buildDir, UkiBuildDir, UkiKernelInfoJson)
 

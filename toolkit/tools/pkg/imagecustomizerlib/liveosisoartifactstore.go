@@ -89,13 +89,13 @@ func containsGrubNoPrefix(filePaths []string, distroHandler DistroHandler) (bool
 		return false, err
 	}
 
-	// Distros without a grub-noprefix binary leave grubNoPrefixBinary empty.
-	if bootFilesConfig.grubNoPrefixBinary == "" {
+	// Distros without a grub-noprefix binary leave espGrubNoPrefixBinaryPath empty.
+	if bootFilesConfig.espGrubNoPrefixBinaryPath == "" {
 		return false, nil
 	}
 
 	for _, filePath := range filePaths {
-		if filepath.Base(filePath) == bootFilesConfig.grubNoPrefixBinary {
+		if filepath.Base(filePath) == filepath.Base(bootFilesConfig.espGrubNoPrefixBinaryPath) {
 			return true, nil
 		}
 	}
@@ -241,6 +241,18 @@ func createIsoFilesStoreFromMountedImage(inputArtifactsStore *IsoArtifactsStore,
 
 	kernelVersions := collectKernelVersions(bootFolderFilePaths)
 
+	bootFilesConfig, err := distroHandler.GetBootArchConfig()
+	if err != nil {
+		return nil, err
+	}
+
+	osEspBootBinaryPath := filepath.Join(bootFilesConfig.osEspPath, bootFilesConfig.espBootBinaryPath)
+	osEspGrubBinaryPath := filepath.Join(bootFilesConfig.osEspPath, bootFilesConfig.espGrubBinaryPath)
+	osEspGrubNoPrefixBinaryPath := ""
+	if bootFilesConfig.espGrubNoPrefixBinaryPath != "" {
+		osEspGrubNoPrefixBinaryPath = filepath.Join(bootFilesConfig.osEspPath, bootFilesConfig.espGrubNoPrefixBinaryPath)
+	}
+
 	for _, sourcePath := range bootFolderFilePaths {
 
 		excluded := false
@@ -267,14 +279,6 @@ func createIsoFilesStoreFromMountedImage(inputArtifactsStore *IsoArtifactsStore,
 		// included in the final output, but we do not have particular interest
 		// in them (i.e. user files that we do not manipulate - but copy as-is).
 		scheduleAdditionalFile := true
-
-		bootFilesConfig, err := distroHandler.GetBootArchConfig()
-		if err != nil {
-			return nil, err
-		}
-		osEspBootBinaryPath := bootFilesConfig.osEspBootBinaryPath
-		osEspGrubBinaryPath := bootFilesConfig.osEspGrubBinaryPath
-		osEspGrubNoPrefixBinaryPath := bootFilesConfig.osEspGrubNoPrefixBinaryPath
 
 		switch {
 		case relativeFilePath == osEspBootBinaryPath:
@@ -384,20 +388,17 @@ func createIsoFilesStoreFromMountedImage(inputArtifactsStore *IsoArtifactsStore,
 		}
 	}
 
-	bootFilesConfig, err := distroHandler.GetBootArchConfig()
-	if err != nil {
-		return nil, err
-	}
 	if filesStore.bootEfiPath == "" {
 		return nil, fmt.Errorf("failed to find the boot efi file (%s):\n"+
 			"this file is provided by the %s package",
-			bootFilesConfig.bootBinary, distroHandler.ShimPackage())
+			filepath.Base(bootFilesConfig.espBootBinaryPath), distroHandler.ShimPackage())
 	}
 
 	if filesStore.grubEfiPath == "" {
-		grubBinaryNames := bootFilesConfig.grubBinary
-		if bootFilesConfig.grubNoPrefixBinary != "" {
-			grubBinaryNames = fmt.Sprintf("%s or %s", bootFilesConfig.grubBinary, bootFilesConfig.grubNoPrefixBinary)
+		grubBinaryNames := filepath.Base(bootFilesConfig.espGrubBinaryPath)
+		if bootFilesConfig.espGrubNoPrefixBinaryPath != "" {
+			grubBinaryNames = fmt.Sprintf("%s or %s", filepath.Base(bootFilesConfig.espGrubBinaryPath),
+				filepath.Base(bootFilesConfig.espGrubNoPrefixBinaryPath))
 		}
 		return nil, fmt.Errorf("failed to find the grub efi file (%s):\n"+
 			"this file is provided by the %s package",
