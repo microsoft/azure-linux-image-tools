@@ -67,7 +67,16 @@ func doOsCustomizations(ctx context.Context, rc *ResolvedConfig, osImageConnecti
 		}
 
 		if hasUkis {
-			// Base image has UKIs and mode is create - extract for re-customization
+			// Base image has UKIs and mode is create. So, extract the kernel and initramfs files so that the UKIs can
+			// be recreated at the end of customization.
+			//
+			// Note: These extracted kernel and initramfs files may be deleted or overridden by a number of things,
+			// including:
+			// - Installing/updating/removing a kernel version.
+			// - A package install/update affecting the dracut config and then triggering a regeneration of the
+			//   initramfs files.
+			// - Partition customization requiring a rebuild of the initramfs files to ensure the new partition layout
+			//   is accounted for in the initramfs file.
 			err = extractKernelAndInitramfsFromUkis(ctx, imageChroot, rc.BuildDirAbs, distroHandler)
 			if err != nil {
 				return err
