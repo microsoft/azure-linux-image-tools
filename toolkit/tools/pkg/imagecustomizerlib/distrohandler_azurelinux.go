@@ -197,6 +197,14 @@ func (d *azureLinuxDistroHandler) WriteGrub2ConfigFile(grub2Config string,
 	return writeGrub2ConfigFile(grub2Config, imageChroot, installutils.FedoraGrubCfgFile)
 }
 
+func (d *azureLinuxDistroHandler) CleanBootArtifacts(ctx context.Context, imageChroot *safechroot.Chroot) error {
+	return nil
+}
+
+func (d *azureLinuxDistroHandler) RegenerateBootArtifacts(ctx context.Context, imageChroot *safechroot.Chroot) error {
+	return d.RegenerateInitramfs(ctx, imageChroot)
+}
+
 func (d *azureLinuxDistroHandler) RegenerateInitramfs(ctx context.Context, imageChroot *safechroot.Chroot) error {
 	logger.Log.Infof("Regenerating initramfs file")
 

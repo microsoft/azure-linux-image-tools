@@ -1224,6 +1224,8 @@ func verifyBootCfg(t *testing.T, imageConnection *imageconnection.ImageConnectio
 	bootInfo diskutils.PartitionInfo, rootfsInfo diskutils.PartitionInfo,
 	baseImageInfo testBaseImageInfo,
 ) {
+	hasSeparateBootPartition := bootInfo.Path != rootfsInfo.Path
+
 	grubCfgFilePath := filepath.Join(imageConnection.Chroot().RootDir(), "/boot/grub2/grub.cfg")
 	grubCfgContents, err := file.Read(grubCfgFilePath)
 	if !assert.NoError(t, err, "read boot grub.cfg file") {
@@ -1263,26 +1265,38 @@ func verifyBootCfg(t *testing.T, imageConnection *imageconnection.ImageConnectio
 		blsDir := filepath.Join(imageConnection.Chroot().RootDir(), "boot/loader/entries")
 		entries, err := os.ReadDir(blsDir)
 		assert.NoError(t, err, "read BLS entries directory")
-		blsContents := ""
+
+		count := 0
 		for _, entry := range entries {
 			if entry.IsDir() || filepath.Ext(entry.Name()) != ".conf" {
 				continue
 			}
+
+			count += 1
 
 			entryContent, err := file.Read(filepath.Join(blsDir, entry.Name()))
 			if !assert.NoError(t, err, "read BLS entry %s", entry.Name()) {
 				continue
 			}
 
-			blsContents += fmt.Sprintf("%s\n", entryContent)
+			assert.Regexp(t, fmt.Sprintf(`(?m)[\t ]*options.* root=(UUID=%s|PARTUUID=%s) `,
+				regexp.QuoteMeta(rootfsInfo.Uuid), regexp.QuoteMeta(rootfsInfo.PartUuid)), entryContent)
+			if extraCommandLineArgs != "" {
+				assert.Regexp(t, fmt.Sprintf(`(?m)[\t ]*options.* %s([\t ]|$)`, regexp.QuoteMeta(extraCommandLineArgs)),
+					entryContent)
+			}
+
+			if hasSeparateBootPartition {
+				assert.Regexp(t, `(?m)[\t ]*linux[\t ]+/vmlinuz-`, entryContent)
+				assert.Regexp(t, `(?m)[\t ]*initrd[\t ]+/initramfs-`, entryContent)
+			} else {
+				assert.Regexp(t, `(?m)[\t ]*linux[\t ]+/boot/vmlinuz-`, entryContent)
+				assert.Regexp(t, `(?m)[\t ]*initrd[\t ]+/boot/initramfs-`, entryContent)
+			}
 		}
 
-		assert.Regexp(t, fmt.Sprintf(`(?m)[\t ]*options.* root=(UUID=%s|PARTUUID=%s) `,
-			regexp.QuoteMeta(rootfsInfo.Uuid), regexp.QuoteMeta(rootfsInfo.PartUuid)), blsContents)
-		if extraCommandLineArgs != "" {
-			assert.Regexp(t, fmt.Sprintf(`(?m)[\t ]*options.* %s([\t ]|$)`, regexp.QuoteMeta(extraCommandLineArgs)),
-				blsContents)
-		}
+		// Ensure there is at least one *.conf file.
+		assert.LessOrEqual(t, 1, count)
 	}
 }
 
