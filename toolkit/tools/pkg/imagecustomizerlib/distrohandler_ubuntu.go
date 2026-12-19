@@ -33,6 +33,8 @@ const (
 	grubEfiPackageDebianArm64 = "grub-efi-arm64"
 
 	purlNamespaceUbuntu = string(targetos.Ubuntu)
+
+	espGrubDirUbuntu = "/EFI/ubuntu"
 )
 
 var (
@@ -53,6 +55,45 @@ var (
 		"/var/cache/apt",
 		// Excluding dpkg directory removal since the package can't be removed.
 		// "/var/lib/dpkg",
+	}
+
+	bootloaderFilesConfigUbuntu = map[string]BootFilesArchConfig{
+		"amd64": {
+			osEspPath:                 osEspDir,
+			espBootBinaryPath:         espBootloaderDir + "/" + bootx64BinaryUppercase,
+			espGrubBinaryPath:         espGrubDirUbuntu + "/" + grubx64Binary,
+			espGrubNoPrefixBinaryPath: "",
+			isoBootBinaryPath:         isoBootloaderDir + "/" + bootx64BinaryUppercase,
+			isoGrubBinaryPath:         isoBootloaderDir + "/" + grubx64Binary,
+			ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubx64Binary,
+			ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubx64Binary,
+			espExtraShimEfiPaths: []string{
+				espBootloaderDir + "/" + fallbackX64Binary,
+				espBootloaderDir + "/" + mockX64Binary,
+				espGrubDirUbuntu + "/" + mockX64Binary,
+				espGrubDirUbuntu + "/" + shimX64Binary,
+			},
+			espExtraBootloaderEfiPaths: []string{},
+			espExtraAddonsDirs:         []string{},
+		},
+		"arm64": {
+			osEspPath:                 osEspDir,
+			espBootBinaryPath:         espBootloaderDir + "/" + bootAA64BinaryUppercase,
+			espGrubBinaryPath:         espGrubDirUbuntu + "/" + grubAA64Binary,
+			espGrubNoPrefixBinaryPath: "",
+			isoBootBinaryPath:         isoBootloaderDir + "/" + bootAA64BinaryUppercase,
+			isoGrubBinaryPath:         isoBootloaderDir + "/" + grubAA64Binary,
+			ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubAA64Binary,
+			ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubAA64Binary,
+			espExtraShimEfiPaths: []string{
+				espBootloaderDir + "/" + fallbackAA64Binary,
+				espBootloaderDir + "/" + mockAA64Binary,
+				espGrubDirUbuntu + "/" + mockAA64Binary,
+				espGrubDirUbuntu + "/" + shimAA64Binary,
+			},
+			espExtraBootloaderEfiPaths: []string{},
+			espExtraAddonsDirs:         []string{},
+		},
 	}
 )
 
@@ -333,7 +374,7 @@ func (d *ubuntuDistroHandler) RootMissingMountDirectories() bool {
 }
 
 func (d *ubuntuDistroHandler) GetBootArchConfig() (BootFilesArchConfig, error) {
-	return bootArchConfigFromMap(bootloaderFilesConfigAzureLinux)
+	return bootArchConfigFromMap(bootloaderFilesConfigUbuntu)
 }
 
 func (d *ubuntuDistroHandler) ValidateOs(imageChroot safechroot.ChrootInterface, toolsChroot *safechroot.Chroot) error {

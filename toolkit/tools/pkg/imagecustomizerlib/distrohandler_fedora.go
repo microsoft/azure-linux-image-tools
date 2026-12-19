@@ -36,8 +36,10 @@ const (
 	shimPackageFedoraAmd64    = "shim-x64"
 	shimPackageFedoraArm64    = "shim-aa64"
 
-	bootx64BinaryFedora  = "BOOTX64.EFI"
-	bootAA64BinaryFedora = "BOOTAA64.EFI"
+	shimBinaryFedora = "shim.efi"
+
+	grubCdX64BinaryFedora  = "gcdx64.efi"
+	grubCdAA64BinaryFedora = "gcdaa64.efi"
 
 	grubToolsPackageFedora     = "grub2-tools"
 	grubPcModulesPackageFedora = "grub2-pc-modules"
@@ -50,35 +52,46 @@ const (
 
 var (
 	// bootloaderFilesConfigFedora is the boot-files map for Fedora.
-	//
-	// It matches the Azure Linux 3.0 config (bootloaderFilesConfigAzl3) except that
-	//
-	// 1. espGrubNoPrefixBinaryPath is left empty. This is because Fedora does not ship a grub-noprefix binary.
-	//
-	// 2. espGrubBinaryPath is configured under Fedora's grub EFI vendor directory. The grub package installs its
-	// (package-owned) grub EFI binary here, while the /EFI/BOOT copy is an unowned removable-media fallback duplicate.
-	// LiveOS grub detection keys off the vendor copy so that a removed grub package is correctly reported as a missing
-	// grub binary.
 	bootloaderFilesConfigFedora = map[string]BootFilesArchConfig{
 		"amd64": {
 			osEspPath:                 osEspDir,
-			espBootBinaryPath:         espBootloaderDir + "/" + bootx64BinaryFedora,
+			espBootBinaryPath:         espBootloaderDir + "/" + bootx64BinaryUppercase,
 			espGrubBinaryPath:         espGrubDirFedora + "/" + grubx64Binary,
-			espGrubNoPrefixBinaryPath: "",
-			isoBootBinaryPath:         isoBootloaderDir + "/" + bootx64BinaryFedora,
+			espGrubNoPrefixBinaryPath: "", // Fedora does not ship with a noprefix GRUB binary.
+			isoBootBinaryPath:         isoBootloaderDir + "/" + bootx64BinaryUppercase,
 			isoGrubBinaryPath:         isoBootloaderDir + "/" + grubx64Binary,
 			ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubx64Binary,
 			ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubx64Binary,
+			espExtraShimEfiPaths: []string{
+				espBootloaderDir + "/" + fallbackX64Binary,
+				espGrubDirFedora + "/" + mockX64Binary,
+				espGrubDirFedora + "/" + shimBinaryFedora,
+				espGrubDirFedora + "/" + shimX64Binary,
+			},
+			espExtraBootloaderEfiPaths: []string{
+				espGrubDirFedora + "/" + grubCdX64BinaryFedora,
+			},
+			espExtraAddonsDirs: []string{},
 		},
 		"arm64": {
 			osEspPath:                 osEspDir,
-			espBootBinaryPath:         espBootloaderDir + "/" + bootAA64BinaryFedora,
+			espBootBinaryPath:         espBootloaderDir + "/" + bootAA64BinaryUppercase,
 			espGrubBinaryPath:         espGrubDirFedora + "/" + grubAA64Binary,
-			espGrubNoPrefixBinaryPath: "",
-			isoBootBinaryPath:         isoBootloaderDir + "/" + bootAA64BinaryFedora,
+			espGrubNoPrefixBinaryPath: "", // Fedora does not ship with a noprefix GRUB binary.
+			isoBootBinaryPath:         isoBootloaderDir + "/" + bootAA64BinaryUppercase,
 			isoGrubBinaryPath:         isoBootloaderDir + "/" + grubAA64Binary,
 			ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubAA64Binary,
 			ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubAA64Binary,
+			espExtraShimEfiPaths: []string{
+				espBootloaderDir + "/" + fallbackAA64Binary,
+				espGrubDirFedora + "/" + mockAA64Binary,
+				espGrubDirFedora + "/" + shimBinaryFedora,
+				espGrubDirFedora + "/" + shimAA64Binary,
+			},
+			espExtraBootloaderEfiPaths: []string{
+				espGrubDirFedora + "/" + grubCdAA64BinaryFedora,
+			},
+			espExtraAddonsDirs: []string{},
 		},
 	}
 

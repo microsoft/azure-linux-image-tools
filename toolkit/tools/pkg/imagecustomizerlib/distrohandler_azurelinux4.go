@@ -43,28 +43,50 @@ var systemdBootPackagesAzl4 = []string{systemdBootPackage, systemdBootUnsignedPa
 
 // bootloaderFilesConfigAzl4 is the boot-files map for Azure Linux 4.0.
 //
-// It matches the Fedora config (bootloaderFilesConfigFedora) except that espGrubBinaryPath is configured under
-// Azure Linux 4.0's grub EFI vendor directory instead.
+// The main difference between this and Fedora's config (bootloaderFilesConfigFedora) is that AZL4 uses its own vendor
+// directory (/boot/efi/EFI/azurelinux instead of /boot/efi/EFI/fedora).
 var bootloaderFilesConfigAzl4 = map[string]BootFilesArchConfig{
 	"amd64": {
 		osEspPath:                 osEspDir,
-		espBootBinaryPath:         espBootloaderDir + "/" + bootx64BinaryFedora,
+		espBootBinaryPath:         espBootloaderDir + "/" + bootx64BinaryUppercase,
 		espGrubBinaryPath:         espGrubDirAzl4 + "/" + grubx64Binary,
 		espGrubNoPrefixBinaryPath: "",
-		isoBootBinaryPath:         isoBootloaderDir + "/" + bootx64BinaryFedora,
+		isoBootBinaryPath:         isoBootloaderDir + "/" + bootx64BinaryUppercase,
 		isoGrubBinaryPath:         isoBootloaderDir + "/" + grubx64Binary,
 		ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubx64Binary,
 		ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubx64Binary,
+		espExtraShimEfiPaths: []string{
+			espBootloaderDir + "/" + fallbackX64Binary,
+			espBootloaderDir + "/" + mockX64Binary,
+			espGrubDirAzl4 + "/" + mockX64Binary,
+			espGrubDirAzl4 + "/" + shimBinaryFedora,
+			espGrubDirAzl4 + "/" + shimX64Binary,
+		},
+		espExtraBootloaderEfiPaths: []string{
+			espBootloaderDir + "/" + grubx64Binary,
+		},
+		espExtraAddonsDirs: []string{},
 	},
 	"arm64": {
 		osEspPath:                 osEspDir,
-		espBootBinaryPath:         espBootloaderDir + "/" + bootAA64BinaryFedora,
+		espBootBinaryPath:         espBootloaderDir + "/" + bootAA64BinaryUppercase,
 		espGrubBinaryPath:         espGrubDirAzl4 + "/" + grubAA64Binary,
 		espGrubNoPrefixBinaryPath: "",
-		isoBootBinaryPath:         isoBootloaderDir + "/" + bootAA64BinaryFedora,
+		isoBootBinaryPath:         isoBootloaderDir + "/" + bootAA64BinaryUppercase,
 		isoGrubBinaryPath:         isoBootloaderDir + "/" + grubAA64Binary,
 		ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubAA64Binary,
 		ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubAA64Binary,
+		espExtraShimEfiPaths: []string{
+			espBootloaderDir + "/" + fallbackAA64Binary,
+			espBootloaderDir + "/" + mockAA64Binary,
+			espGrubDirAzl4 + "/" + mockAA64Binary,
+			espGrubDirAzl4 + "/" + shimBinaryFedora,
+			espGrubDirAzl4 + "/" + shimAA64Binary,
+		},
+		espExtraBootloaderEfiPaths: []string{
+			espBootloaderDir + "/" + grubAA64Binary,
+		},
+		espExtraAddonsDirs: []string{},
 	},
 }
 

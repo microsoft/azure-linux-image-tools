@@ -67,6 +67,11 @@ var (
 			isoGrubBinaryPath:         isoBootloaderDir + "/" + grubx64Binary,
 			ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubx64Binary,
 			ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubx64Binary,
+			espExtraShimEfiPaths: []string{
+				espBootloaderDir + "/" + mockX64Binary,
+			},
+			espExtraBootloaderEfiPaths: []string{},
+			espExtraAddonsDirs:         []string{},
 		},
 		"arm64": {
 			osEspPath:                 osEspDir,
@@ -77,6 +82,11 @@ var (
 			isoGrubBinaryPath:         isoBootloaderDir + "/" + grubAA64Binary,
 			ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubAA64Binary,
 			ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubAA64Binary,
+			espExtraShimEfiPaths: []string{
+				espBootloaderDir + "/" + mockAA64Binary,
+			},
+			espExtraBootloaderEfiPaths: []string{},
+			espExtraAddonsDirs:         []string{},
 		},
 	}
 )

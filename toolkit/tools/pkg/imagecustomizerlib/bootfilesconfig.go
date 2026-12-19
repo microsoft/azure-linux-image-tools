@@ -18,6 +18,18 @@ const (
 	bootx64Binary  = "bootx64.efi"
 	bootAA64Binary = "bootaa64.efi"
 
+	bootx64BinaryUppercase  = "BOOTX64.EFI"
+	bootAA64BinaryUppercase = "BOOTAA64.EFI"
+
+	fallbackX64Binary  = "fbx64.efi"
+	fallbackAA64Binary = "fbaa64.efi"
+
+	mockX64Binary  = "mmx64.efi"
+	mockAA64Binary = "mmaa64.efi"
+
+	shimX64Binary  = "shimx64.efi"
+	shimAA64Binary = "shimaa64.efi"
+
 	grubx64Binary  = "grubx64.efi"
 	grubAA64Binary = "grubaa64.efi"
 
@@ -34,14 +46,17 @@ const (
 )
 
 type BootFilesArchConfig struct {
-	osEspPath                 string
-	espBootBinaryPath         string
-	espGrubBinaryPath         string
-	espGrubNoPrefixBinaryPath string
-	isoBootBinaryPath         string
-	isoGrubBinaryPath         string
-	ukiEfiStubBinaryPath      string
-	ukiAddonStubBinaryPath    string
+	osEspPath                  string
+	espBootBinaryPath          string
+	espGrubBinaryPath          string
+	espGrubNoPrefixBinaryPath  string
+	isoBootBinaryPath          string
+	isoGrubBinaryPath          string
+	ukiEfiStubBinaryPath       string
+	ukiAddonStubBinaryPath     string
+	espExtraShimEfiPaths       []string
+	espExtraBootloaderEfiPaths []string
+	espExtraAddonsDirs         []string
 }
 
 // bootArchConfigFromMap looks up the current runtime architecture in the provided per-arch boot files config map.

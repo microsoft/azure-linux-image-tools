@@ -111,7 +111,7 @@ func (p PartitionType) IsValid() (err error) {
 		return nil
 
 	default:
-		isUuid := uuidRegex.MatchString(string(p))
+		isUuid := IsValidUuid(string(p))
 		if isUuid {
 			// String is a UUID.
 			return nil

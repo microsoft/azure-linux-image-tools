@@ -113,86 +113,157 @@ func outputArtifacts(ctx context.Context, items []imagecustomizerapi.OutputArtif
 		Id:          bootPartition.PartUuid,
 	}
 
+	// Tracks files that have identical file contents.
+	// Some files are placed in multiple locations.
+	// For example:
+	// - /boot/efi/EFI/BOOT/grubx64.efi
+	// - /boot/efi/EFI/azurelinux/grubx64.efi
+	// If two or more files have the same file contents, then it should only output once so that it is only signed once.
+	sha265ToOutputPath := map[string]string{}
+	seenOutputPaths := map[string]string{}
+
+	handleBootloaderFile := func(itemType, injectItemType imagecustomizerapi.OutputArtifactsItemType,
+		espFilePath string, subdir string, optional bool,
+	) error {
+		fullEspFilePath := filepath.Join(systemBootPartitionTmpDir, espFilePath)
+		sha256, err := file.GenerateSHA256(fullEspFilePath)
+		if err != nil {
+			if optional && errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			return fmt.Errorf("failed to calculate hash of file (%s):\n%w", fullEspFilePath, err)
+		}
+
+		// Check for identical files.
+		outputPath, seenSha256 := sha265ToOutputPath[sha256]
+		if seenSha256 {
+			logger.Log.Debugf("Reusing %s artifact for <ESP>/%s", outputPath, espFilePath)
+		} else {
+			binaryName := filepath.Base(espFilePath)
+			outputPath = filepath.Join(string(itemType), subdir, binaryName)
+
+			if otherEspFilePath, seenOutputPath := seenOutputPaths[outputPath]; seenOutputPath {
+				// There are two files with the same file name but different file contents.
+				// This could mean something is funky with the image. So, inform the user.
+				logger.Log.Infof("Two %s output artifacts (%s, %s) have the same file name but different file contents", itemType,
+					espFilePath, otherEspFilePath)
+
+				// Use the path within the ESP in the output path, since this should be unique.
+				// While this could be done for all the files, which would avoid the complexity of 'seenOutputPaths'
+				// altogether, using a flat structure for most cases keeps backwards-compatability and results in a
+				// cleaner output for normal images.
+				outputPath = filepath.Join(string(itemType), subdir, espFilePath)
+				if _, seenOutputPath := seenOutputPaths[outputPath]; seenOutputPath {
+					return fmt.Errorf("internal error: expected nested output path to be unique (%s)", outputPath)
+				}
+			}
+			seenOutputPaths[outputPath] = espFilePath
+
+			// Copy the file to the output directory.
+			// This also creates the output directory if it doesn't exist.
+			fullOutputPath := filepath.Join(outputDir, outputPath)
+			err := file.Copy(fullEspFilePath, fullOutputPath)
+			if err != nil {
+				return fmt.Errorf("%w (source='%s', destination='%s'):\n%w", ErrArtifactBinaryCopy, fullEspFilePath,
+					fullOutputPath, err)
+			}
+
+			sha265ToOutputPath[sha256] = outputPath
+		}
+
+		outputArtifactsMetadata = append(outputArtifactsMetadata, imagecustomizerapi.InjectArtifactMetadata{
+			Partition:   espInjectFilePartition,
+			Source:      "./" + outputPath,
+			Destination: filepath.Join("/", espFilePath),
+			Type:        injectItemType,
+		})
+		logger.Log.Debugf("Added %s file to metadata: %s", itemType, outputPath)
+
+		return nil
+	}
+
 	// Output UKIs
 	if slices.Contains(items, imagecustomizerapi.OutputArtifactsItemUkis) {
+		// Read the UKIs directory in the ESP.
 		ukiDir := filepath.Join(systemBootPartitionTmpDir, UkiOutputDir)
 		dirEntries, err := os.ReadDir(ukiDir)
 		if err != nil {
 			return fmt.Errorf("%w (directory='%s'):\n%w", ErrArtifactUKIDirectoryRead, ukiDir, err)
 		}
 
-		// Create subdirectory for UKIs
-		ukiOutputSubdir := filepath.Join(outputDir, string(imagecustomizerapi.OutputArtifactsItemUkis))
-		err = os.MkdirAll(ukiOutputSubdir, 0o755)
-		if err != nil {
-			return fmt.Errorf("failed to create ukis subdirectory:\n%w", err)
+		for _, entry := range dirEntries {
+			ukiFileName := entry.Name()
+			if entry.IsDir() || !ukiRegex.MatchString(ukiFileName) {
+				// Not a UKI.
+				continue
+			}
+
+			// Output the UKI.
+			ukiEspFilePath := filepath.Join(UkiOutputDir, ukiFileName)
+			err = handleBootloaderFile(imagecustomizerapi.OutputArtifactsItemUkis,
+				imagecustomizerapi.OutputArtifactsItemUkis, ukiEspFilePath,
+				"" /*subdir*/, false /*optional*/)
+			if err != nil {
+				return err
+			}
+
+			// Check for any addons in the addon directory (e.g., vmlinuz-6.6.104.2-4.azl3.efi.extra.d/)
+			addonDirName := entry.Name() + ".extra.d"
+			addonExtrasDirPath := filepath.Join(ukiDir, addonDirName)
+			extrasFiles, err := os.ReadDir(addonExtrasDirPath)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("failed to read UKI extras directory (%s):\n%w", addonExtrasDirPath, err)
+			}
+
+			for _, extraFile := range extrasFiles {
+				ukiAddonFileName := extraFile.Name()
+
+				// TODO: Previously all the files under *.extra.d were output.
+				// Is this needed by something?
+				// *.sysext.raw and *.confext.raw seem likely candidates.
+				// Though, those will need to be signed differently from a UKI.
+				// So, perhaps they should have a different inject type?
+				if entry.IsDir() || strings.HasSuffix(ukiAddonFileName, ".addon.efi") {
+					// Not a UKI addon.
+					continue
+				}
+
+				// Output the UKI addon.
+				extraEspFilePath := filepath.Join(UkiOutputDir, addonDirName, ukiAddonFileName)
+				err = handleBootloaderFile(imagecustomizerapi.OutputArtifactsItemUkis,
+					imagecustomizerapi.OutputArtifactsItemUkiAddons, extraEspFilePath,
+					addonDirName, false /*optional*/)
+				if err != nil {
+					return err
+				}
+			}
 		}
 
-		for _, entry := range dirEntries {
-			if !entry.IsDir() && ukiRegex.MatchString(entry.Name()) {
-				// Copy main UKI file
-				srcPath := filepath.Join(ukiDir, entry.Name())
-				destPath := filepath.Join(ukiOutputSubdir, entry.Name())
-				err := file.Copy(srcPath, destPath)
-				if err != nil {
-					return fmt.Errorf("%w (source='%s', destination='%s'):\n%w", ErrArtifactBinaryCopy, srcPath, destPath, err)
+		// Search the all of distro's optional addons directory (if any).
+		for _, optionalAddonsDir := range bootConfig.espExtraAddonsDirs {
+			fullOptionalAddonsDir := filepath.Join(systemBootPartitionTmpDir, optionalAddonsDir)
+
+			// Read the option UKI addons directory.
+			dirEntries, err := os.ReadDir(fullOptionalAddonsDir)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("failed to read distro's extra UKI addons dir (directory='%s'):\n%w",
+					fullOptionalAddonsDir, err)
+			}
+
+			for _, entry := range dirEntries {
+				ukiAddonFileName := entry.Name()
+				if entry.IsDir() || strings.HasSuffix(ukiAddonFileName, ".addon.efi") {
+					// Not a UKI addon.
+					continue
 				}
 
-				source := "./" + string(imagecustomizerapi.OutputArtifactsItemUkis) + "/" + entry.Name()
-
-				outputArtifactsMetadata = append(outputArtifactsMetadata, imagecustomizerapi.InjectArtifactMetadata{
-					Partition:   espInjectFilePartition,
-					Source:      source,
-					Destination: filepath.Join("/", UkiOutputDir, entry.Name()),
-					Type:        imagecustomizerapi.OutputArtifactsItemUkis,
-				})
-				logger.Log.Debugf("Added UKI file to metadata: %s", entry.Name())
-
-				// Check for and copy UKI addon directory (e.g., vmlinuz-6.6.104.2-4.azl3.efi.extra.d/)
-				addonDirName := entry.Name() + ".extra.d"
-				addonSrcDir := filepath.Join(ukiDir, addonDirName)
-				addonDirExists, err := file.DirExists(addonSrcDir)
+				// Output the optional UKI addon.
+				espFilePath := filepath.Join(optionalAddonsDir, ukiAddonFileName)
+				err = handleBootloaderFile(imagecustomizerapi.OutputArtifactsItemUkis,
+					imagecustomizerapi.OutputArtifactsItemUkiAddons, espFilePath,
+					"" /*subdir*/, false /*optional*/)
 				if err != nil {
-					return fmt.Errorf("failed to check for UKI addon directory (%s):\n%w", addonSrcDir, err)
-				}
-
-				if addonDirExists {
-					logger.Log.Debugf("Found UKI addon directory: %s", addonDirName)
-					addonDestDir := filepath.Join(ukiOutputSubdir, addonDirName)
-
-					// Copy the entire addon directory with all its contents
-					err = file.CopyDir(addonSrcDir, addonDestDir, file.CopyDirOptions{
-						NewDirPermissions:    0o755,
-						ChildFilePermissions: 0o644,
-					})
-					if err != nil {
-						return fmt.Errorf("failed to copy UKI addon directory (%s):\n%w", addonSrcDir, err)
-					}
-
-					addonEntries, err := os.ReadDir(addonSrcDir)
-					if err != nil {
-						return fmt.Errorf("failed to read UKI addon directory (%s):\n%w", addonSrcDir, err)
-					}
-
-					for _, addonEntry := range addonEntries {
-						if !addonEntry.IsDir() {
-							addonFileName := addonEntry.Name()
-							addonSource := "./" + string(imagecustomizerapi.OutputArtifactsItemUkis) + "/" + addonDirName + "/" + addonFileName
-							addonDestination := filepath.Join("/", UkiOutputDir, addonDirName, addonFileName)
-
-							outputArtifactsMetadata = append(outputArtifactsMetadata, imagecustomizerapi.InjectArtifactMetadata{
-								Partition:   espInjectFilePartition,
-								Source:      addonSource,
-								Destination: addonDestination,
-								Type:        imagecustomizerapi.OutputArtifactsItemUkiAddons,
-							})
-
-							logger.Log.Debugf("Added UKI addon file to metadata: %s", addonFileName)
-						}
-					}
-				} else {
-					// No addon directory found - UKI with cmdline embedded in the main UKI file
-					logger.Log.Debugf("No addon directory found for UKI: %s (single UKI file or no cmdline customization)", entry.Name())
+					return err
 				}
 			}
 		}
@@ -200,59 +271,40 @@ func outputArtifacts(ctx context.Context, items []imagecustomizerapi.OutputArtif
 
 	// Output shim
 	if slices.Contains(items, imagecustomizerapi.OutputArtifactsItemShim) {
-		// Create subdirectory for shim
-		shimOutputSubdir := filepath.Join(outputDir, string(imagecustomizerapi.OutputArtifactsItemShim))
-		err = os.MkdirAll(shimOutputSubdir, 0o755)
+		err = handleBootloaderFile(imagecustomizerapi.OutputArtifactsItemShim,
+			imagecustomizerapi.OutputArtifactsItemShim, bootConfig.espBootBinaryPath,
+			"" /*subdir*/, false /*optional*/)
 		if err != nil {
-			return fmt.Errorf("failed to create shim subdirectory:\n%w", err)
+			return err
 		}
 
-		bootBinaryName := filepath.Base(bootConfig.espBootBinaryPath)
-
-		srcPath := filepath.Join(systemBootPartitionTmpDir, bootConfig.espBootBinaryPath)
-		destPath := filepath.Join(shimOutputSubdir, bootBinaryName)
-		err := file.Copy(srcPath, destPath)
-		if err != nil {
-			return fmt.Errorf("%w (source='%s', destination='%s'):\n%w", ErrArtifactBinaryCopy, srcPath, destPath, err)
+		for _, efiPath := range bootConfig.espExtraShimEfiPaths {
+			err = handleBootloaderFile(imagecustomizerapi.OutputArtifactsItemShim,
+				imagecustomizerapi.OutputArtifactsItemShim, efiPath,
+				"" /*subdir*/, false /*optional*/)
+			if err != nil {
+				return err
+			}
 		}
-
-		source := "./" + string(imagecustomizerapi.OutputArtifactsItemShim) + "/" + bootBinaryName
-
-		outputArtifactsMetadata = append(outputArtifactsMetadata, imagecustomizerapi.InjectArtifactMetadata{
-			Partition:   espInjectFilePartition,
-			Source:      source,
-			Destination: filepath.Join("/", bootConfig.espBootBinaryPath),
-			Type:        imagecustomizerapi.OutputArtifactsItemShim,
-		})
-		logger.Log.Debugf("Added shim file to metadata: %s", bootBinaryName)
 	}
 
 	// Output bootloader (e.g. GRUBX64.efi)
 	if slices.Contains(items, imagecustomizerapi.OutputArtifactsItemBootloader) {
-		bootloaderOutputSubdir := filepath.Join(outputDir, string(imagecustomizerapi.OutputArtifactsItemBootloader))
-		err = os.MkdirAll(bootloaderOutputSubdir, 0o755)
+		err = handleBootloaderFile(imagecustomizerapi.OutputArtifactsItemBootloader,
+			imagecustomizerapi.OutputArtifactsItemBootloader, bootConfig.espGrubBinaryPath,
+			"" /*subdir*/, false /*optional*/)
 		if err != nil {
-			return fmt.Errorf("failed to create bootloader subdirectory:\n%w", err)
+			return err
 		}
 
-		grubBinaryName := filepath.Base(bootConfig.espGrubBinaryPath)
-
-		srcPath := filepath.Join(systemBootPartitionTmpDir, bootConfig.espGrubBinaryPath)
-		destPath := filepath.Join(bootloaderOutputSubdir, grubBinaryName)
-		err := file.Copy(srcPath, destPath)
-		if err != nil {
-			return fmt.Errorf("%w (source='%s', destination='%s'):\n%w", ErrArtifactBinaryCopy, srcPath, destPath, err)
+		for _, efiPath := range bootConfig.espExtraBootloaderEfiPaths {
+			err = handleBootloaderFile(imagecustomizerapi.OutputArtifactsItemBootloader,
+				imagecustomizerapi.OutputArtifactsItemBootloader, efiPath,
+				"" /*subdir*/, false /*optional*/)
+			if err != nil {
+				return err
+			}
 		}
-
-		source := "./" + string(imagecustomizerapi.OutputArtifactsItemBootloader) + "/" + grubBinaryName
-
-		outputArtifactsMetadata = append(outputArtifactsMetadata, imagecustomizerapi.InjectArtifactMetadata{
-			Partition:   espInjectFilePartition,
-			Source:      source,
-			Destination: filepath.Join("/", bootConfig.espGrubBinaryPath),
-			Type:        imagecustomizerapi.OutputArtifactsItemBootloader,
-		})
-		logger.Log.Debugf("Added bootloader file to metadata: %s", grubBinaryName)
 	}
 
 	// Output verity hash

@@ -25,6 +25,61 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
+const (
+	osEspDirAcl = "/boot"
+
+	espOptionalAddonsDirsAcl = "acl/uki-addons"
+)
+
+var (
+	// The ACL image uses the Azure Linux 3.0 RPMs which hardcodes the ESP path to /boot/efi. However, ACL decided to
+	// mount the ESP at /boot to match Flatcar. Gentoo allows ESP to be mounted either at /boot or /boot/efi, which is
+	// why this is fine for Flatcar. However, the ACL build process must fix up the paths so that the image can boot,
+	// which is does by copying the files to their correct location on the ESP.
+	bootloaderFilesConfigACL = map[string]BootFilesArchConfig{
+		"amd64": {
+			osEspPath:                 osEspDirAcl,
+			espBootBinaryPath:         espBootloaderDir + "/" + bootx64BinaryUppercase,
+			espGrubBinaryPath:         espBootloaderDir + "/" + grubx64Binary,
+			espGrubNoPrefixBinaryPath: espBootloaderDir + "/" + grubx64NoPrefixBinaryAzl3,
+			isoBootBinaryPath:         isoBootloaderDir + "/" + bootx64BinaryUppercase,
+			isoGrubBinaryPath:         isoBootloaderDir + "/" + grubx64Binary,
+			ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubx64Binary,
+			ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubx64Binary,
+			espExtraShimEfiPaths: []string{
+				"efi/" + espBootloaderDir + "/" + mockX64Binary,
+				"efi/" + espBootloaderDir + "/" + bootx64Binary,
+			},
+			espExtraBootloaderEfiPaths: []string{
+				"efi/" + espBootloaderDir + "/" + grubx64Binary,
+			},
+			espExtraAddonsDirs: []string{
+				espOptionalAddonsDirsAcl,
+			},
+		},
+		"arm64": {
+			osEspPath:                 osEspDirAcl,
+			espBootBinaryPath:         espBootloaderDir + "/" + bootAA64BinaryUppercase,
+			espGrubBinaryPath:         espBootloaderDir + "/" + grubAA64Binary,
+			espGrubNoPrefixBinaryPath: espBootloaderDir + "/" + grubAA64NoPrefixBinaryAzl3,
+			isoBootBinaryPath:         isoBootloaderDir + "/" + bootAA64BinaryUppercase,
+			isoGrubBinaryPath:         isoBootloaderDir + "/" + grubAA64Binary,
+			ukiEfiStubBinaryPath:      ukiEfiStubDir + "/" + ukiEfiStubAA64Binary,
+			ukiAddonStubBinaryPath:    ukiEfiStubDir + "/" + ukiAddonStubAA64Binary,
+			espExtraShimEfiPaths: []string{
+				"efi/" + espBootloaderDir + "/" + mockAA64Binary,
+				"efi/" + espBootloaderDir + "/" + bootAA64Binary,
+			},
+			espExtraBootloaderEfiPaths: []string{
+				"efi/" + espBootloaderDir + "/" + grubAA64Binary,
+			},
+			espExtraAddonsDirs: []string{
+				espOptionalAddonsDirsAcl,
+			},
+		},
+	}
+)
+
 // aclDistroHandler implements DistroHandler for Azure Container Linux (ACL).
 // ACL uses systemd-boot + UKI (no GRUB) and has an immutable /usr with dm-verity.
 type aclDistroHandler struct {
@@ -396,7 +451,7 @@ func (d *aclDistroHandler) RootMissingMountDirectories() bool {
 }
 
 func (d *aclDistroHandler) GetBootArchConfig() (BootFilesArchConfig, error) {
-	return bootArchConfigFromMap(bootloaderFilesConfigAzureLinux)
+	return bootArchConfigFromMap(bootloaderFilesConfigACL)
 }
 
 func (d *aclDistroHandler) ValidateOs(imageChroot safechroot.ChrootInterface, toolsChroot *safechroot.Chroot) error {

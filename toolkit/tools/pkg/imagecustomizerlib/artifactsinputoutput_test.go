@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -22,10 +23,15 @@ const (
 )
 
 func TestOutputAndInjectArtifacts(t *testing.T) {
-	baseImage, baseImageInfo := checkSkipForCustomizeDefaultAzureLinuxImage(t)
-	if baseImageInfo.Version == baseImageVersionAzl2 {
-		t.Skip("'systemd-boot' is not available on Azure Linux 2.0")
+	for _, baseImageInfo := range baseImageAzureLinux3Plus {
+		t.Run(baseImageInfo.Name, func(t *testing.T) {
+			testOutputAndInjectArtifacts(t, baseImageInfo)
+		})
 	}
+}
+
+func testOutputAndInjectArtifacts(t *testing.T, baseImageInfo testBaseImageInfo) {
+	baseImage := checkSkipForCustomizeImage(t, baseImageInfo)
 
 	ukifyExists, err := file.CommandExists("ukify")
 	assert.NoError(t, err)
@@ -33,7 +39,7 @@ func TestOutputAndInjectArtifacts(t *testing.T) {
 		t.Skip("The 'ukify' command is not available")
 	}
 
-	testTempDir := filepath.Join(tmpDir, "TestOutputAndInjectArtifacts")
+	testTempDir := filepath.Join(tmpDir, "TestOutputAndInjectArtifacts"+baseImageInfo.Name)
 	defer os.RemoveAll(testTempDir)
 
 	buildDir := filepath.Join(testTempDir, "build")
@@ -384,59 +390,81 @@ func testOutputAndInjectArtifactsCosiHelper(t *testing.T, baseImageInfo testBase
 	require.NoError(t, connection.CleanClose())
 }
 
-func verifyAndSignOutputtedArtifacts(t *testing.T, baseImageInfo testBaseImageInfo, outputArtifactsDir string, expectVerityHash bool) []string {
-	// Resolve the distro-version's boot file layout so artifact destinations can be checked against the distro's
-	// actual ESP paths. The boot file names differ per distro-version (for example, Azure Linux 4 uses the Fedora-style
-	// uppercase BOOTX64.EFI shim, while Azure Linux 3 uses lowercase bootx64.efi).
-	distroHandler, err := NewDistroHandler(baseImageInfo.TargetOs())
-	if !assert.NoError(t, err) {
-		return nil
-	}
-	bootConfig, err := distroHandler.GetBootArchConfig()
-	if !assert.NoError(t, err) {
-		return nil
+func verifyAndSignOutputtedArtifacts(t *testing.T, baseImageInfo testBaseImageInfo, outputArtifactsDir string,
+	expectVerityHash bool,
+) []string {
+	type expectedInjectArtifactMetadata struct {
+		Partition   string
+		Destination string
+		Source      string
+		Type        imagecustomizerapi.OutputArtifactsItemType
 	}
 
-	// Confirm inject-files.yaml was generated
+	type artifactTestImageKey struct {
+		distro  string
+		version string
+		arch    string
+	}
+
+	var expectedEfiArtifacts = map[artifactTestImageKey][]expectedInjectArtifactMetadata{
+		{baseImageDistroAzureLinux, baseImageVersionAzl3, "amd64"}: {
+			{"esp", "/EFI/BOOT/bootx64.efi", "./shim/bootx64.efi", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/BOOT/mmx64.efi", "./shim/mmx64.efi", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/BOOT/grubx64.efi", "./bootloader/grubx64.efi", imagecustomizerapi.OutputArtifactsItemBootloader},
+		},
+		{baseImageDistroAzureLinux, baseImageVersionAzl3, "arm64"}: {
+			{"esp", "/EFI/BOOT/bootaa64.efi", "./shim/bootaa64.efi", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/BOOT/mmaa64.efi", "./shim/mmaa64.efi", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/BOOT/grubaa64.efi", "./bootloader/grubaa64.efi", imagecustomizerapi.OutputArtifactsItemBootloader},
+		},
+		{baseImageDistroAzureLinux, baseImageVersionAzl4, "amd64"}: {
+			{"esp", "/EFI/BOOT/BOOTX64.EFI", "./shim/BOOTX64.EFI", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/BOOT/fbx64.efi", "./shim/fbx64.efi", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/BOOT/mmx64.efi", "./shim/mmx64.efi", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/azurelinux/mmx64.efi", "./shim/mmx64.efi", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/azurelinux/shim.efi", "./shim/BOOTX64.EFI", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/azurelinux/shimx64.efi", "./shim/BOOTX64.EFI", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/BOOT/grubx64.efi", "./bootloader/grubx64.efi", imagecustomizerapi.OutputArtifactsItemBootloader},
+			{"esp", "/EFI/azurelinux/grubx64.efi", "./bootloader/grubx64.efi", imagecustomizerapi.OutputArtifactsItemBootloader},
+		},
+		{baseImageDistroAzureLinux, baseImageVersionAzl4, "arm64"}: {
+			{"esp", "/EFI/BOOT/BOOTAA64.EFI", "./shim/BOOTAA64.EFI", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/BOOT/fbaa64.efi", "./shim/fbaa64.efi", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/BOOT/mmaa64.efi", "./shim/mmaa64.efi", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/azurelinux/mmaa64.efi", "./shim/mmaa64.efi", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/azurelinux/shim.efi", "./shim/BOOTAA64.EFI", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/azurelinux/shimaa64.efi", "./shim/BOOTAA64.EFI", imagecustomizerapi.OutputArtifactsItemShim},
+			{"esp", "/EFI/BOOT/grubaa64.efi", "./bootloader/grubaa64.efi", imagecustomizerapi.OutputArtifactsItemBootloader},
+			{"esp", "/EFI/azurelinux/grubaa64.efi", "./bootloader/grubaa64.efi", imagecustomizerapi.OutputArtifactsItemBootloader},
+		},
+	}
+
 	injectConfigPath := filepath.Join(outputArtifactsDir, "inject-files.yaml")
-	exists, err := file.PathExists(injectConfigPath)
-	assert.NoError(t, err)
-	assert.True(t, exists, "Expected inject-files.yaml to be generated")
-
 	var injectConfig imagecustomizerapi.InjectFilesConfig
-	err = imagecustomizerapi.UnmarshalYamlFile(injectConfigPath, &injectConfig)
-	assert.NoError(t, err)
-
-	// Check previewFeatures
+	require.NoError(t, imagecustomizerapi.UnmarshalYamlFile(injectConfigPath, &injectConfig))
 	assert.Contains(t, injectConfig.PreviewFeatures, imagecustomizerapi.PreviewFeatureInjectFiles, "Expected previewFeatures to include 'inject-files'")
 
-	// Check artifacts
-	hasShim := false
-	hasBootloader := false
+	expected, ok := expectedEfiArtifacts[artifactTestImageKey{baseImageInfo.Distro, baseImageInfo.Version, runtime.GOARCH}]
+	require.Truef(t, ok, "No expected artifacts for Azure Linux %s on %s", baseImageInfo.Version, runtime.GOARCH)
+	if expectVerityHash {
+		expected = append(expected, expectedInjectArtifactMetadata{
+			"boot", "/root.hash", "./verity-hash/root.hash", imagecustomizerapi.OutputArtifactsItemVerityHash,
+		})
+	}
+	assert.Len(t, injectConfig.InjectFiles, len(expected)+1, "Expected the listed artifacts and one main UKI")
+
+	expectedByDestination := make(map[string]expectedInjectArtifactMetadata, len(expected))
+	for _, entry := range expected {
+		expectedByDestination[entry.Destination] = entry
+	}
+
+	partitions := make(map[string]imagecustomizerapi.InjectFilePartition)
+	signedSources := make(map[string]struct{})
 	hasUKI := false
 	hasUKIAddon := false
-	hasVerityHash := false
-	espFiles := []string(nil)
-
+	var espFiles []string
 	for _, entry := range injectConfig.InjectFiles {
-		// Verify the type field is set
-		assert.NotEmpty(t, entry.Type, "Expected type field to be set for entry with destination: %s", entry.Destination)
-
 		switch entry.Type {
-		case imagecustomizerapi.OutputArtifactsItemShim:
-			expectedShimDestination := filepath.Join("/", bootConfig.espBootBinaryPath)
-			assert.Equal(t, expectedShimDestination, entry.Destination, "Expected shim destination to match the distro ESP boot binary path")
-			assert.True(t, strings.HasPrefix(entry.Source, "./shim/"), "Expected shim source to be in shim/ subdirectory")
-			hasShim = true
-			espFiles = append(espFiles, entry.Destination)
-
-		case imagecustomizerapi.OutputArtifactsItemBootloader:
-			expectedBootloaderDestination := filepath.Join("/", bootConfig.espGrubBinaryPath)
-			assert.Equal(t, expectedBootloaderDestination, entry.Destination, "Expected bootloader destination to match the distro ESP grub binary path")
-			assert.True(t, strings.HasPrefix(entry.Source, "./bootloader/"), "Expected bootloader source to be in bootloader/ subdirectory")
-			hasBootloader = true
-			espFiles = append(espFiles, entry.Destination)
-
 		case imagecustomizerapi.OutputArtifactsItemUkis:
 			assert.True(t, strings.HasPrefix(entry.Destination, "/EFI/Linux/vmlinuz"), "Expected UKI destination to start with /EFI/Linux/vmlinuz")
 			assert.True(t, strings.HasSuffix(entry.Destination, ".efi"), "Expected UKI destination to end with .efi")
@@ -446,7 +474,6 @@ func verifyAndSignOutputtedArtifacts(t *testing.T, baseImageInfo testBaseImageIn
 			espFiles = append(espFiles, entry.Destination)
 
 		case imagecustomizerapi.OutputArtifactsItemUkiAddons:
-			// UKI addon file validation
 			assert.True(t, strings.HasPrefix(entry.Destination, "/EFI/Linux/vmlinuz"), "Expected UKI addon destination to start with /EFI/Linux/vmlinuz")
 			assert.True(t, strings.Contains(entry.Destination, ".efi.extra.d/"), "Expected UKI addon destination to be in .efi.extra.d/ subdirectory")
 			assert.True(t, strings.HasSuffix(entry.Destination, ".addon.efi"), "Expected UKI addon destination to end with .addon.efi")
@@ -455,51 +482,57 @@ func verifyAndSignOutputtedArtifacts(t *testing.T, baseImageInfo testBaseImageIn
 			hasUKIAddon = true
 			espFiles = append(espFiles, entry.Destination)
 
-		case imagecustomizerapi.OutputArtifactsItemVerityHash:
-			// Verify verity hash artifact properties
-			assert.Equal(t, "/root.hash", entry.Destination, "Expected verity hash destination to be /root.hash")
-			assert.True(t, strings.HasPrefix(entry.Source, "./verity-hash/"), "Expected verity hash source to be in verity-hash/ subdirectory")
-			assert.Equal(t, "./verity-hash/root.hash", entry.Source, "Expected verity hash source filename to match destination filename")
+		case imagecustomizerapi.OutputArtifactsItemShim, imagecustomizerapi.OutputArtifactsItemBootloader,
+			imagecustomizerapi.OutputArtifactsItemVerityHash:
 
-			// Verify the hash file exists
-			hashFilePath := filepath.Join(outputArtifactsDir, entry.Source)
-			hashFileExists, err := file.PathExists(hashFilePath)
-			assert.NoError(t, err)
-			assert.True(t, hashFileExists, "Expected verity hash file to exist at %s", hashFilePath)
+			// Mark off each expected artifact as it is found.
+			want, ok := expectedByDestination[entry.Destination]
+			require.Truef(t, ok, "Unexpected or duplicate artifact destination %q", entry.Destination)
+			delete(expectedByDestination, entry.Destination)
 
-			// Verify the hash file has content (should be hex-encoded root hash)
-			hashContent, err := os.ReadFile(hashFilePath)
-			assert.NoError(t, err)
-			assert.NotEmpty(t, hashContent, "Expected verity hash file to have content")
+			require.Equal(t, want.Source, entry.Source, "Artifact source for %s", entry.Destination)
+			require.Equal(t, want.Type, entry.Type, "Artifact type for %s", entry.Destination)
 
-			hasVerityHash = true
+			assert.Equal(t, imagecustomizerapi.MountIdentifierTypePartUuid, entry.Partition.MountIdType)
+			assert.True(t, imagecustomizerapi.IsValidUuid(entry.Partition.Id))
+
+			// The contents of entry.Partition.Id is dynamic and random. So, it can't be checked against a static value.
+			// But at least ensure that entries that should be on the same partition are on the same partition.
+			if partition, ok := partitions[want.Partition]; ok {
+				assert.Equal(t, partition, entry.Partition, "Expected %s to be on %q", entry.Destination, partition)
+			} else {
+				partitions[want.Partition] = entry.Partition
+			}
+			if want.Partition == "esp" {
+				espFiles = append(espFiles, entry.Destination)
+			}
+
+		default:
+			t.Fatalf("Unexpected artifact type %q for %q", entry.Type, entry.Destination)
 		}
 
-		// Check that the unsigned file exists at the source path
+		require.Truef(t, filepath.IsLocal(entry.Source), "Expected a relative artifact source, got %q", entry.Source)
 		unsignedPath := filepath.Join(outputArtifactsDir, entry.Source)
-		_, err := os.Stat(unsignedPath)
-		assert.NoErrorf(t, err, "failed to check if unsigned file exists ('%s')", unsignedPath)
-
-		// Pseudo sign the file by replacing it with a signed version
-		err = pseudoSignFile(unsignedPath)
-		assert.NoErrorf(t, err, "pseudo sign file failed (path='%s')", unsignedPath)
+		if _, signed := signedSources[unsignedPath]; !signed {
+			info, err := os.Stat(unsignedPath)
+			require.NoError(t, err)
+			require.Truef(t, info.Mode().IsRegular(), "Expected an artifact file at %q", unsignedPath)
+			if entry.Type == imagecustomizerapi.OutputArtifactsItemVerityHash {
+				assert.Positive(t, info.Size(), "Expected verity hash file to have content")
+			}
+			require.NoError(t, pseudoSignFile(unsignedPath))
+			signedSources[unsignedPath] = struct{}{}
+		}
 	}
 
-	// Ensure all the expected files were seen.
-	expectedCount := 3 // shim, bootloader, main UKI
-	if expectVerityHash {
-		expectedCount = 4 // + verity hash
-	}
-
-	assert.Equal(t, expectedCount, len(injectConfig.InjectFiles))
-	assert.True(t, hasShim, "Expected an inject entry for shim")
-	assert.True(t, hasBootloader, "Expected an inject entry for bootloader")
+	assert.Empty(t, expectedByDestination, "Missing expected artifacts")
 	assert.True(t, hasUKI, "Expected at least one inject entry for main UKI")
 	assert.False(t, hasUKIAddon, "Expected no UKI addons, since the main UKI holds the kernel command line")
 	if expectVerityHash {
-		assert.True(t, hasVerityHash, "Expected an inject entry for verity-hash")
+		// There is currently a limitation in Image Customizer where the verity hash file must be stored on a separate
+		// /boot partition.
+		assert.NotEqual(t, partitions["esp"], partitions["boot"], "Expected distinct ESP and boot partitions")
 	}
-
 	return espFiles
 }
 
