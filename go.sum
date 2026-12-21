@@ -289,8 +289,8 @@ golang.org/x/tools v0.21.1-0.20240508182429-e35e4ccd0d2d/go.mod h1:aiJjzUbINMkxb
 golang.org/x/tools v0.52.1-0.20261106145633-d407941a339a h1:Yqozs0FNPRoPGS4hNGlrNwRENWr5H5nVG9sN/f+5640=
 golang.org/x/tools v0.52.1-0.20261106145633-d407941a339a/go.mod h1:ItcP5UNaVGG+Yc4eIYmaFLNJ4soEopkx5Y2d4lcEurs=
 golang.org/x/xerrors v0.0.0-20190717185122-a985d3407aa7/go.mod h1:I/5z698sn9Ka8TeJc9MKroUUfqBBauWjQqLJ2OPfmY0=
-gonum.org/v1/gonum v0.17.0 h1:VbpOemQlsSMrYmn7T2OUvQ4dqxQXU+ouZFQsZOx50z4=
-gonum.org/v1/gonum v0.17.0/go.mod h1:El3tOrEuMpv2UdMrbNlKEh9vd86bmQ6vqIcDwxEOc1E=
+gonum.org/v1/gonum v0.18.0 h1:orTSdp4P6z1ytfyfx7SDyaIyDYudkH/xe2RwhbFa1I4=
+gonum.org/v1/gonum v0.18.0/go.mod h1:WnP++6C07QZ1rOJvMA15uOyV08LHMq8u+PsVCYtaX2I=
 google.golang.org/genproto/googleapis/api v0.0.0-20261202194610-22e8acf14972 h1:gCcQH4NWwNzKNSZECKA7HFLmPqPzLjpi1wdn/9jHybE=
 google.golang.org/genproto/googleapis/api v0.0.0-20261202194610-22e8acf14972/go.mod h1:T2EZt+uhefg9Jhmovc6NLhtwf6cJnFAk1UDcWG5zS9k=
 google.golang.org/genproto/googleapis/rpc v0.0.0-20261202194610-22e8acf14972 h1:+HvG6t+1Owr+0YLuHo6vnpgP1MvAqlpovMQ2QIMKNsg=
