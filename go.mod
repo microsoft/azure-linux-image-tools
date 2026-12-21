@@ -10,7 +10,7 @@ require (
 	github.com/glebarez/go-sqlite v1.23.0
 	github.com/google/uuid v1.6.0
 	github.com/invopop/jsonschema v0.14.0
-	github.com/klauspost/compress v1.20.5
+	github.com/klauspost/compress v1.21.0
 	github.com/klauspost/pgzip v1.3.0
 	github.com/moby/sys/mountinfo v0.8.0
 	github.com/notaryproject/notation-go v1.3.2
