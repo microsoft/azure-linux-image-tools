@@ -25,7 +25,26 @@ on:
         default: false
 
 jobs:
+  # Pull requests opened or updated by the automation app wait for a maintainer's
+  # approval before the build signs in to Azure. The automation-pr-approval
+  # environment must have required reviewers.
+  automation-approval:
+    if: >-
+      github.event_name == 'pull_request' &&
+      (github.event.pull_request.user.login == 'azure-linux-polar[bot]' ||
+      github.actor == 'azure-linux-polar[bot]')
+    runs-on: ubuntu-latest
+    environment: automation-pr-approval
+    permissions: {}
+    steps:
+    - run: echo "Approved by a maintainer."
+
   build:
+    needs: automation-approval
+    if: >-
+      !cancelled() &&
+      (needs.automation-approval.result == 'success' ||
+      needs.automation-approval.result == 'skipped')
     uses: ./.github/workflows/build.yml
     with:
       publishType: dev
