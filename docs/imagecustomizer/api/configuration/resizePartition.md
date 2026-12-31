@@ -67,7 +67,7 @@ Added in v1.8.
 
 ## size [string]
 
-The new size of the parition
+The new size of the partition
 
 Shrinking the disk size is not supported.
 
