@@ -72,6 +72,8 @@ See [Distribution Support](./api/distribution-support.md) for more details.
   quickly customize an image using Image Customizer
 - [Things to Avoid](./concepts/things-to-avoid.md) - Best practices to ensure a
   smooth customization experience
+- [Security](./concepts/security.md) - Documents the lack of security guarantees
+  provided by Image Customizer
 - API Documentation:
   - [CLI](./api/cli/cli.md) - Learn about the available command-line interface
     commands for Image Customizer
