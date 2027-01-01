@@ -1,7 +1,7 @@
 ---
 parent: Concepts
 title: Host Kernel Modules
-nav_order: 8
+nav_order: 9
 ---
 
 # Host Kernel Modules
